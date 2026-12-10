@@ -13,7 +13,14 @@ const globalForDb = globalThis as unknown as { __syntraDbClient?: postgres.Sql }
 
 const client =
   globalForDb.__syntraDbClient ??
-  postgres(connectionString, { max: process.env.NODE_ENV === "production" ? 10 : 1 });
+  postgres(connectionString, {
+    max: process.env.NODE_ENV === "production" ? 10 : 1,
+    // Neon's app-runtime DATABASE_URL is the pooled (PgBouncer transaction-mode)
+    // endpoint; protocol-level prepared statements don't survive across that
+    // pooler's connection handoffs, so this driver has to issue plain queries.
+    // Harmless against a plain, unpooled Postgres too (local dev).
+    prepare: false,
+  });
 
 if (process.env.NODE_ENV !== "production") globalForDb.__syntraDbClient = client;
 

@@ -9,6 +9,10 @@ export default defineConfig({
     environment: "node",
     include: ["**/*.test.ts"],
     exclude: ["node_modules/**", ".next/**"],
+    // The default 5s is tight for integration tests against a remote
+    // database (e.g. Neon) rather than a local one -- real network latency,
+    // not a correctness issue.
+    testTimeout: 20000,
   },
   resolve: {
     alias: {
