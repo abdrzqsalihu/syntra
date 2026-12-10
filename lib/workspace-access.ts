@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import type { Database } from "./db/client";
-import { auditLog, workspaceMembers, type WorkspaceMember } from "./db/schema";
+import { auditLog, workspaceMembers, workspaces, type WorkspaceMember } from "./db/schema";
 
 /**
  * Workspace-scoped authorization, per the Technical Specification's
@@ -61,17 +61,31 @@ export class WorkspaceAccessError extends Error {
 
 type Selectable = Pick<Database, "select">;
 
+/**
+ * A soft-deleted workspace (workspaces.deletedAt set) has no accessible
+ * membership for anyone, including its former owner -- this is the single
+ * chokepoint every authorization check goes through (ADR-11), so this is the
+ * one place that rule needs to live. Without it, "deleting" a workspace only
+ * hid it from the workspace list; every action still worked normally.
+ */
 export async function getWorkspaceMembership(
   db: Selectable,
   workspaceId: string,
   userId: string
 ): Promise<WorkspaceMember | null> {
   const [row] = await db
-    .select()
+    .select({ member: workspaceMembers })
     .from(workspaceMembers)
-    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspaceId),
+        eq(workspaceMembers.userId, userId),
+        isNull(workspaces.deletedAt)
+      )
+    )
     .limit(1);
-  return row ?? null;
+  return row?.member ?? null;
 }
 
 /**
