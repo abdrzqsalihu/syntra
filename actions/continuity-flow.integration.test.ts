@@ -99,7 +99,7 @@ const member: FakeClerkUser = {
 const invitee: FakeClerkUser = {
   id: inviteeId,
   username: "invitee",
-  emailAddresses: [{ emailAddress: "invitee@example.test" }],
+  emailAddresses: [{ emailAddress: `${inviteeId}@example.test` }],
 };
 
 const asOwner = () => {
@@ -251,7 +251,11 @@ describe("invitations, against a real database (Clerk's API mocked, never called
 
   it("the owner invites someone by email", async () => {
     asOwner();
-    const res = await inviteMember({ workspaceId: workspaceIdForInvite, email: "invitee@example.test", role: "member" });
+    const res = await inviteMember({
+      workspaceId: workspaceIdForInvite,
+      email: invitee.emailAddresses[0].emailAddress,
+      role: "member",
+    });
     expect(res.ok).toBe(true);
     if (res.ok) invitationId = res.data.invitationId;
 
