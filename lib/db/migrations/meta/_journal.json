@@ -8,6 +8,13 @@
       "when": 1796104037706,
       "tag": "0000_heavy_magus",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796910703131,
+      "tag": "0001_rare_shadowcat",
+      "breakpoints": true
     }
   ]
 }

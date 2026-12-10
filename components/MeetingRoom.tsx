@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "./Loader";
+import ChatPanel from "./meeting/ChatPanel";
 import JoinRequests from "./meeting/JoinRequests";
 import RoomControls, { type CallLayoutType } from "./meeting/RoomControls";
 import { releaseDevices } from "./meeting/releaseDevices";
@@ -31,6 +32,7 @@ const MeetingRoom = () => {
 
   const [layout, setLayout] = useState<CallLayoutType>("speaker-left");
   const [showParticipants, setShowParticipants] = useState(false);
+  const [showChat, setShowChat] = useState(false);
 
   const {
     useCallCallingState,
@@ -173,6 +175,16 @@ const MeetingRoom = () => {
             <CallParticipantsList onClose={() => setShowParticipants(false)} />
           </aside>
         )}
+
+        {showChat && isDesktop && (
+          <aside
+            data-lenis-prevent
+            className="flex w-80 shrink-0 flex-col rounded-xl border border-gray-900/80 bg-dark-3/95 p-3"
+            aria-label="Chat"
+          >
+            <ChatPanel />
+          </aside>
+        )}
         </div>
       </div>
 
@@ -180,7 +192,15 @@ const MeetingRoom = () => {
         layout={layout}
         onLayout={setLayout}
         panelOpen={showParticipants}
-        onTogglePanel={() => setShowParticipants((v) => !v)}
+        onTogglePanel={() => {
+          setShowChat(false);
+          setShowParticipants((v) => !v);
+        }}
+        chatOpen={showChat}
+        onToggleChat={() => {
+          setShowParticipants(false);
+          setShowChat((v) => !v);
+        }}
         isPersonal={isPersonalRoom}
       />
 
@@ -195,6 +215,18 @@ const MeetingRoom = () => {
             <StreamTheme className="syntra-call h-full !bg-transparent p-3 pt-12 [&_.str-video__participant-list]:border-0 [&_.str-video__participant-list]:p-0 [&_.str-video__participant-list-header__close-button]:hidden">
               <CallParticipantsList onClose={() => setShowParticipants(false)} />
             </StreamTheme>
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {!isDesktop && (
+        <Sheet open={showChat} onOpenChange={setShowChat}>
+          <SheetContent
+            side="bottom"
+            className="flex h-[75dvh] flex-col rounded-t-2xl border-gray-900/80 bg-ink p-4 text-white"
+          >
+            <SheetTitle className="text-sm font-bold">Chat</SheetTitle>
+            <ChatPanel />
           </SheetContent>
         </Sheet>
       )}

@@ -23,6 +23,7 @@ import {
   Copy,
   LayoutGrid,
   LogOut,
+  MessageSquare,
   Mic,
   MicOff,
   MonitorUp,
@@ -358,6 +359,7 @@ function MoreSheet({
   onLayout,
   onDevices,
   onStopRecording,
+  onChat,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -365,6 +367,7 @@ function MoreSheet({
   onLayout: (l: CallLayoutType) => void;
   onDevices: () => void;
   onStopRecording: () => void;
+  onChat: () => void;
 }) {
   const share = useScreenShare();
   const copy = useCopyLink();
@@ -424,6 +427,14 @@ function MoreSheet({
             }}
           />
           <SheetAction
+            label="Chat"
+            icon={<MessageSquare size={22} aria-hidden />}
+            onClick={() => {
+              close();
+              onChat();
+            }}
+          />
+          <SheetAction
             label="Devices"
             icon={<Settings2 size={22} aria-hidden />}
             onClick={() => {
@@ -470,12 +481,16 @@ export default function RoomControls({
   panelOpen,
   onTogglePanel,
   isPersonal,
+  chatOpen,
+  onToggleChat,
 }: {
   layout: CallLayoutType;
   onLayout: (l: CallLayoutType) => void;
   panelOpen: boolean;
   onTogglePanel: () => void;
   isPersonal: boolean;
+  chatOpen: boolean;
+  onToggleChat: () => void;
 }) {
   const { useParticipantCount } = useCallStateHooks();
   const count = useParticipantCount();
@@ -522,6 +537,14 @@ export default function RoomControls({
             </ControlButton>
             <CallStatsButton />
             <ControlButton
+              label={chatOpen ? "Hide chat" : "Show chat"}
+              tone={chatOpen ? "on" : "default"}
+              pressed={chatOpen}
+              onClick={onToggleChat}
+            >
+              <MessageSquare size={20} aria-hidden />
+            </ControlButton>
+            <ControlButton
               label={panelOpen ? "Hide participants" : "Show participants"}
               tone={panelOpen ? "on" : "default"}
               pressed={panelOpen}
@@ -543,6 +566,7 @@ export default function RoomControls({
         onLayout={onLayout}
         onDevices={() => setDevicesOpen(true)}
         onStopRecording={() => setConfirmStop(true)}
+        onChat={onToggleChat}
       />
       <DevicesSheet open={devicesOpen} onOpenChange={setDevicesOpen} />
 

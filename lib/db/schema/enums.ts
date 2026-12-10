@@ -26,3 +26,13 @@ export const recordingStatusEnum = pgEnum("recording_status", [
 // Distinguishes which external system a webhook event id came from, so Stream's
 // and Clerk's event ids can never collide in processed_webhook_events.
 export const webhookSourceEnum = pgEnum("webhook_source", ["stream", "clerk"]);
+
+export const noteTypeEnum = pgEnum("note_type", ["note", "decision"]);
+export const noteStatusEnum = pgEnum("note_status", ["draft", "published"]);
+export const taskStatusEnum = pgEnum("task_status", ["open", "done"]);
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "workspace_invite_accepted",
+  "task_assigned",
+  "new_note",
+  "new_decision",
+]);

@@ -4,9 +4,10 @@ import { clerkClient, currentUser } from "@clerk/nextjs/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import { createNotificationFor } from "@/actions/notifications.actions";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { invitations, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { invitations, meetings, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import {
   getWorkspaceMembership,
   performWorkspaceAction,
@@ -416,7 +417,31 @@ export async function acceptInvitation(
         .where(eq(invitations.id, invitationId));
     });
 
+    await createNotificationFor(invitation.invitedBy, "workspace_invite_accepted", {
+      workspaceId: invitation.workspaceId,
+      email: invitation.email,
+    });
+
     return { ok: true, data: { workspaceId: invitation.workspaceId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+export async function listWorkspaceMeetings(workspaceId: string): Promise<
+  ActionResult<{ id: string; title: string; scheduledAt: Date | null; endedAt: Date | null }[]>
+> {
+  try {
+    const user = await requireUser();
+    const membership = await getWorkspaceMembership(db, workspaceId, user.id);
+    if (!membership) return err("not_found");
+
+    const rows = await db
+      .select({ id: meetings.id, title: meetings.title, scheduledAt: meetings.scheduledAt, endedAt: meetings.endedAt })
+      .from(meetings)
+      .where(eq(meetings.workspaceId, workspaceId));
+
+    return { ok: true, data: rows };
   } catch (e) {
     return fromCaught(e);
   }

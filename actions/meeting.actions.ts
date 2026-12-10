@@ -14,6 +14,7 @@ import {
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { meetings } from "@/lib/db/schema";
+import { getWorkspaceMembership, WorkspaceAccessError } from "@/lib/workspace-access";
 
 // Server actions: the signed-in Clerk user is the only identity these ever act as.
 // See lib/meetingAccess.ts for how access is enforced -- Stream stays the only
@@ -28,13 +29,20 @@ async function requireUser(): Promise<MeetingUser> {
   return { id: u.id, name: u.username || u.id, image: u.imageUrl };
 }
 
-export async function createMeeting(input: { description?: string; startsAt?: string }) {
+export async function createMeeting(input: { description?: string; startsAt?: string; workspaceId?: string }) {
   const user = await requireUser();
+
+  if (input.workspaceId) {
+    const membership = await getWorkspaceMembership(db, input.workspaceId, user.id);
+    if (!membership) throw new WorkspaceAccessError("not_found", "Not a member of this workspace");
+  }
+
   const id = await createMeetingFor(user, input);
   await db
     .insert(meetings)
     .values({
       id,
+      workspaceId: input.workspaceId ?? null,
       title: input.description || "Instant Meeting",
       scheduledAt: input.startsAt ? new Date(input.startsAt) : null,
       createdBy: user.id,

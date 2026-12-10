@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import React from "react";
 import MobileNav from "./MobileNav";
+import NotificationBell from "./NotificationBell";
 
 function Navbar() {
   return (
@@ -16,7 +17,8 @@ function Navbar() {
           className="w-[6rem] md:w-[7rem] mt-1"
         />
       </Link>
-      <div className="flex justify-between items-center gap-6">
+      <div className="flex justify-between items-center gap-3">
+        <NotificationBell />
         <UserButton />
         <MobileNav />
       </div>
