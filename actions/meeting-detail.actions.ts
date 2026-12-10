@@ -7,6 +7,7 @@ import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { guests, meetingParticipants, recordings, users } from "@/lib/db/schema";
 import { MeetingAccessError, requireMeetingContext, type MeetingRole } from "@/lib/meeting-continuity-access";
+import { streamClient } from "@/lib/meetingAccess";
 
 async function requireUser() {
   const u = await currentUser();
@@ -67,6 +68,48 @@ export async function getMeetingDetail(
         recordings: recordingRows,
       },
     };
+  } catch (e) {
+    if (e instanceof MeetingAccessError) return { ok: false, error: "not_found" };
+    console.error(e);
+    return { ok: false, error: "internal_error" };
+  }
+}
+
+/**
+ * On-demand recording reconciliation: asks Stream directly for this
+ * meeting's recordings and upserts any the webhook missed. The Technical
+ * Specification's nightly reconciliation job needs a scheduler this project
+ * doesn't have yet (Infrastructure section, Risks) -- this button is the
+ * pragmatic stand-in until one exists, same safety-net purpose.
+ */
+export async function reconcileRecordings(
+  meetingId: string
+): Promise<{ ok: true; data: { found: number } } | { ok: false; error: "not_found" | "internal_error" }> {
+  try {
+    const user = await requireUser();
+    await requireMeetingContext(db, meetingId, user.id);
+
+    const call = streamClient().video.call("default", meetingId);
+    const result = await call.listRecordings();
+    const streamRecordings = result.recordings ?? [];
+
+    for (const rec of streamRecordings) {
+      await db
+        .insert(recordings)
+        .values({
+          meetingId,
+          streamRecordingId: rec.session_id,
+          url: rec.url,
+          status: "ready",
+          readyAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: recordings.streamRecordingId,
+          set: { url: rec.url, status: "ready", readyAt: new Date() },
+        });
+    }
+
+    return { ok: true, data: { found: streamRecordings.length } };
   } catch (e) {
     if (e instanceof MeetingAccessError) return { ok: false, error: "not_found" };
     console.error(e);

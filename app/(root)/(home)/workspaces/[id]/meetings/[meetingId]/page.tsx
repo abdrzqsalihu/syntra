@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, PlayCircle, Plus, Users, Video } from "lucide-react";
+import { Check, PlayCircle, Plus, RefreshCw, Users, Video } from "lucide-react";
 import Link from "next/link";
 import React, { useEffect, useState } from "react";
 
-import { getMeetingDetail, type MeetingDetail } from "@/actions/meeting-detail.actions";
+import { getMeetingDetail, reconcileRecordings, type MeetingDetail } from "@/actions/meeting-detail.actions";
 import { createNote, listMeetingNotes } from "@/actions/notes.actions";
 import { createTask, listMeetingTasks, updateTaskStatus } from "@/actions/tasks.actions";
 import { listMembers } from "@/actions/workspace.actions";
@@ -37,6 +37,7 @@ export default function MeetingDetailPage({
   const [taskTitle, setTaskTitle] = useState("");
   const [taskAssignee, setTaskAssignee] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkingRecordings, setCheckingRecordings] = useState(false);
 
   const load = async () => {
     const [meetingRes, noteRes, taskRes, memberRes] = await Promise.all([
@@ -103,6 +104,21 @@ export default function MeetingDetailPage({
     await load();
   };
 
+  const checkRecordings = async () => {
+    setCheckingRecordings(true);
+    try {
+      const res = await reconcileRecordings(meetingId);
+      if (!res.ok) {
+        toast({ title: "Could not check for recordings" });
+        return;
+      }
+      toast({ title: res.data.found > 0 ? `Found ${res.data.found} recording(s)` : "No recordings found yet" });
+      await load();
+    } finally {
+      setCheckingRecordings(false);
+    }
+  };
+
   if (notFound) return <p className="text-center text-sm text-white/70">Meeting not found.</p>;
   if (!meeting) return <Loader />;
 
@@ -128,21 +144,30 @@ export default function MeetingDetailPage({
         )}
       </div>
 
-      {meeting.recordings.length > 0 && (
+      {meeting.endedAt && (
         <div>
-          <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-white/50">Recording</h2>
-          <div className="flex flex-col gap-2">
-            {meeting.recordings.map((r) => (
-              <div key={r.id} className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-3">
-                <span className="text-sm capitalize">{r.status}</span>
-                {r.url && (
-                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm text-dark-2">
-                    <PlayCircle size={16} /> Play
-                  </a>
-                )}
-              </div>
-            ))}
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-white/50">Recording</h2>
+            <Button variant="quiet" size="sm" disabled={checkingRecordings} onClick={checkRecordings}>
+              <RefreshCw size={14} className={checkingRecordings ? "animate-spin" : ""} /> Check for new recordings
+            </Button>
           </div>
+          {meeting.recordings.length === 0 ? (
+            <p className="text-sm text-white/60">No recording yet -- a webhook can take a minute, or it may have been missed.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {meeting.recordings.map((r) => (
+                <div key={r.id} className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-3">
+                  <span className="text-sm capitalize">{r.status}</span>
+                  {r.url && (
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm text-dark-2">
+                      <PlayCircle size={16} /> Play
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

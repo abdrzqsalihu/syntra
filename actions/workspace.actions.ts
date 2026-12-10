@@ -1,16 +1,18 @@
 "use server";
 
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { createNotificationFor } from "@/actions/notifications.actions";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { invitations, meetings, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { auditLog, invitations, meetings, notes, tasks, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { rateLimit } from "@/lib/rate-limit";
 import {
   getWorkspaceMembership,
   performWorkspaceAction,
+  requireWorkspaceRole,
   WorkspaceAccessError,
   type WorkspaceRole,
 } from "@/lib/workspace-access";
@@ -290,6 +292,9 @@ export async function inviteMember(
     if (!parsed.success) return err("invalid_input");
     const { workspaceId, email, role } = parsed.data;
 
+    // Bounds email-sending abuse of this endpoint -- Technical Specification §Security.
+    if (!rateLimit(`invite:${workspaceId}`, 30, 60 * 60 * 1000)) return err("invalid_input");
+
     const invitationId = await performWorkspaceAction(
       db,
       { workspaceId, actorId: user.id, action: "member.invite", targetType: "invitation", targetId: email },
@@ -428,6 +433,65 @@ export async function acceptInvitation(
   }
 }
 
+export type ActivityItem =
+  | { kind: "meeting"; id: string; title: string; at: Date }
+  | { kind: "note"; id: string; meetingId: string; title: string; authorName: string; at: Date }
+  | { kind: "decision"; id: string; meetingId: string; title: string; authorName: string; at: Date }
+  | { kind: "task"; id: string; meetingId: string | null; title: string; at: Date };
+
+/** The workspace Overview feed: a reverse-chronological merge of meetings, notes, decisions and tasks. */
+export async function getWorkspaceActivity(workspaceId: string): Promise<ActionResult<ActivityItem[]>> {
+  try {
+    const user = await requireUser();
+    const membership = await getWorkspaceMembership(db, workspaceId, user.id);
+    if (!membership) return err("not_found");
+
+    const [meetingRows, noteRows, taskRows] = await Promise.all([
+      db
+        .select({ id: meetings.id, title: meetings.title, at: meetings.scheduledAt, ended: meetings.endedAt })
+        .from(meetings)
+        .where(eq(meetings.workspaceId, workspaceId))
+        .limit(20),
+      db
+        .select({
+          id: notes.id,
+          meetingId: notes.meetingId,
+          type: notes.type,
+          body: notes.body,
+          authorName: users.name,
+          at: notes.createdAt,
+        })
+        .from(notes)
+        .innerJoin(users, eq(users.id, notes.authorId))
+        .where(and(eq(notes.workspaceId, workspaceId), eq(notes.status, "published")))
+        .limit(20),
+      db
+        .select({ id: tasks.id, meetingId: tasks.meetingId, title: tasks.title, at: tasks.createdAt })
+        .from(tasks)
+        .where(eq(tasks.workspaceId, workspaceId))
+        .limit(20),
+    ]);
+
+    const items: ActivityItem[] = [
+      ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, title: m.title, at: m.ended ?? m.at ?? new Date(0) })),
+      ...noteRows.map((n) => ({
+        kind: (n.type === "decision" ? "decision" : "note") as "decision" | "note",
+        id: n.id,
+        meetingId: n.meetingId,
+        title: n.body.length > 140 ? `${n.body.slice(0, 140)}…` : n.body,
+        authorName: n.authorName,
+        at: n.at,
+      })),
+      ...taskRows.map((t) => ({ kind: "task" as const, id: t.id, meetingId: t.meetingId, title: t.title, at: t.at })),
+    ];
+
+    items.sort((a, b) => b.at.getTime() - a.at.getTime());
+    return { ok: true, data: items.slice(0, 30) };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
 export async function listWorkspaceMeetings(workspaceId: string): Promise<
   ActionResult<{ id: string; title: string; scheduledAt: Date | null; endedAt: Date | null }[]>
 > {
@@ -440,6 +504,26 @@ export async function listWorkspaceMeetings(workspaceId: string): Promise<
       .select({ id: meetings.id, title: meetings.title, scheduledAt: meetings.scheduledAt, endedAt: meetings.endedAt })
       .from(meetings)
       .where(eq(meetings.workspaceId, workspaceId));
+
+    return { ok: true, data: rows };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+export async function listAuditLog(
+  workspaceId: string
+): Promise<ActionResult<{ id: string; actorId: string | null; action: string; targetType: string; targetId: string; createdAt: Date }[]>> {
+  try {
+    const user = await requireUser();
+    await requireWorkspaceRole(db, workspaceId, user.id, "auditLog.read");
+
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.workspaceId, workspaceId))
+      .orderBy(desc(auditLog.createdAt))
+      .limit(50);
 
     return { ok: true, data: rows };
   } catch (e) {

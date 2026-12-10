@@ -15,6 +15,7 @@ import {
   type MeetingAccess,
   type MeetingUser,
 } from "@/lib/meetingAccess";
+import { rateLimit } from "@/lib/rate-limit";
 
 /**
  * Account-free guest access. The guest's token is scoped to one meeting (it
@@ -47,6 +48,12 @@ export async function getGuestAccess(meetingId: string): Promise<MeetingAccess> 
 export async function startGuestRequest(meetingId: string, name: string): Promise<MeetingAccess> {
   const trimmed = name.trim().slice(0, 60);
   if (!trimmed) throw new Error("Name is required");
+
+  // This is the one unauthenticated, no-cookie-yet write path in the app --
+  // worth a basic limit against repeated anonymous requests for one meeting.
+  if (!rateLimit(`guest-request:${meetingId}`, 20, 5 * 60 * 1000)) {
+    throw new Error("Too many join requests for this meeting. Try again shortly.");
+  }
 
   let guest = await readGuest(meetingId);
   if (!guest) {

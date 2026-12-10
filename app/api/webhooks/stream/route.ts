@@ -62,7 +62,11 @@ async function handleEvent(event: Record<string, any>) {
         .insert(recordings)
         .values({
           meetingId: callId,
-          streamRecordingId: event.egress_id as string,
+          // session_id, not egress_id -- matches the REST API's CallRecording
+          // shape, which the reconciliation action (meeting-detail.actions.ts)
+          // also keys by, so the two paths never create duplicate rows for
+          // the same recording.
+          streamRecordingId: event.call_recording?.session_id as string,
           url: event.call_recording?.url ?? null,
           status: "ready",
           readyAt: new Date(),

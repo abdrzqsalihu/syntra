@@ -1,19 +1,24 @@
 "use client";
 
-import { CalendarClock, Mail, Plus, UserMinus, Video, X } from "lucide-react";
+import { CalendarClock, CheckSquare, History, Mail, MessageSquare, Plus, Search, ShieldAlert, Trash2, UserMinus, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 
 import { createMeeting } from "@/actions/meeting.actions";
+import { searchWorkspace, type SearchResult } from "@/actions/search.actions";
 import {
+  deleteWorkspace,
   getWorkspace,
+  getWorkspaceActivity,
   inviteMember,
+  listAuditLog,
   listMembers,
   listPendingInvitations,
   listWorkspaceMeetings,
   removeMember,
   revokeInvitation,
+  type ActivityItem,
 } from "@/actions/workspace.actions";
 import Loader from "@/components/Loader";
 import { Button } from "@/components/ui/button";
@@ -23,6 +28,7 @@ import { useToast } from "@/hooks/use-toast";
 type Member = { userId: string; name: string; email: string; role: string };
 type Invitation = { id: string; email: string; role: string; expiresAt: Date };
 type WorkspaceMeeting = { id: string; title: string; scheduledAt: Date | null; endedAt: Date | null };
+type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; createdAt: Date };
 
 export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
@@ -33,19 +39,25 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [meetings, setMeetings] = useState<WorkspaceMeeting[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
   const [scheduleTitle, setScheduleTitle] = useState("");
   const [scheduleAt, setScheduleAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [confirmDeleteName, setConfirmDeleteName] = useState("");
 
   const load = async () => {
-    const [ws, memberRes, inviteRes, meetingRes] = await Promise.all([
+    const [ws, memberRes, inviteRes, meetingRes, activityRes] = await Promise.all([
       getWorkspace(id),
       listMembers(id),
       listPendingInvitations(id),
       listWorkspaceMeetings(id),
+      getWorkspaceActivity(id),
     ]);
     if (!ws.ok) {
       setNotFound(true);
@@ -55,6 +67,11 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
     if (memberRes.ok) setMembers(memberRes.data);
     if (inviteRes.ok) setInvitations(inviteRes.data);
     if (meetingRes.ok) setMeetings(meetingRes.data);
+    if (activityRes.ok) setActivity(activityRes.data);
+    if (ws.data.role === "owner" || ws.data.role === "admin") {
+      const auditRes = await listAuditLog(id);
+      if (auditRes.ok) setAuditRows(auditRes.data);
+    }
   };
 
   useEffect(() => {
@@ -129,6 +146,30 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
     await load();
   };
 
+  const search = async () => {
+    if (!query.trim()) {
+      setResults(null);
+      return;
+    }
+    const res = await searchWorkspace(id, query);
+    setResults(res.ok ? res.data : []);
+  };
+
+  const confirmDeleteWorkspace = async () => {
+    if (!workspace || confirmDeleteName !== workspace.name) return;
+    setBusy(true);
+    try {
+      const res = await deleteWorkspace({ workspaceId: id, confirmName: confirmDeleteName });
+      if (!res.ok) {
+        toast({ title: "Could not delete workspace" });
+        return;
+      }
+      router.push("/workspaces");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (notFound)
     return <p className="text-center text-sm text-white/70">Workspace not found.</p>;
   if (!workspace) return <Loader />;
@@ -140,6 +181,68 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
       <div>
         <h1 className="text-xl font-bold md:text-3xl">{workspace.name}</h1>
         <p className="mt-1 text-sm capitalize text-white/60">Your role: {workspace.role}</p>
+      </div>
+
+      <div>
+        <div className="flex gap-2">
+          <Input
+            placeholder="Search meetings, notes, decisions, tasks..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && search()}
+            className="border border-gray-900/80 bg-dark-3/80 focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+          <Button variant="quiet" onClick={search}>
+            <Search size={16} /> Search
+          </Button>
+        </div>
+        {results !== null && (
+          <div className="mt-3 flex flex-col gap-2">
+            {results.length === 0 && <p className="text-sm text-white/60">No results.</p>}
+            {results.map((r) => (
+              <Link
+                key={`${r.kind}-${r.id}`}
+                href={r.meetingId ? `/workspaces/${id}/meetings/${r.meetingId}` : "#"}
+                className="flex items-center gap-2 rounded-lg border border-gray-900/80 px-4 py-2.5 text-sm hover:bg-dark-3/30"
+              >
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-white/60">{r.kind}</span>
+                {r.title}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-white/50">
+          <History size={14} /> Recent activity
+        </h2>
+        <div className="flex flex-col gap-2">
+          {activity.length === 0 && <p className="text-sm text-white/60">Nothing yet -- start a meeting below.</p>}
+          {activity.map((item) => {
+            const meetingId = item.kind === "meeting" ? item.id : item.meetingId;
+            const content = (
+              <>
+                {item.kind === "meeting" && <Video size={14} className="shrink-0" />}
+                {item.kind === "task" && <CheckSquare size={14} className="shrink-0" />}
+                {(item.kind === "note" || item.kind === "decision") && <MessageSquare size={14} className="shrink-0" />}
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-white/60">{item.kind}</span>
+                <span className="truncate">{item.title}</span>
+                <span className="ml-auto shrink-0 text-xs text-white/50">{new Date(item.at).toLocaleDateString()}</span>
+              </>
+            );
+            const rowClass = "flex items-center gap-2 rounded-lg border border-gray-900/80 px-4 py-2.5 text-sm hover:bg-dark-3/30";
+            return meetingId ? (
+              <Link key={`${item.kind}-${item.id}`} href={`/workspaces/${id}/meetings/${meetingId}`} className={rowClass}>
+                {content}
+              </Link>
+            ) : (
+              <div key={`${item.kind}-${item.id}`} className={rowClass}>
+                {content}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div>
@@ -254,6 +357,51 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {canManage && auditRows.length > 0 && (
+        <div>
+          <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-white/50">
+            <History size={14} /> Audit log
+          </h2>
+          <div className="flex flex-col gap-1.5">
+            {auditRows.map((a) => (
+              <div key={a.id} className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-2 text-xs">
+                <span>
+                  {a.action} <span className="text-white/50">({a.targetType})</span>
+                </span>
+                <span className="text-white/50">{new Date(a.createdAt).toLocaleString()}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {workspace.role === "owner" && (
+        <div className="rounded-xl border border-live/30 p-6">
+          <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-live">
+            <ShieldAlert size={14} /> Danger zone
+          </h2>
+          <p className="mb-3 text-sm text-white/70">
+            Type <span className="font-mono font-bold">{workspace.name}</span> to delete this workspace. This cannot be undone.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              value={confirmDeleteName}
+              onChange={(e) => setConfirmDeleteName(e.target.value)}
+              placeholder={workspace.name}
+              className="border border-gray-900/80 bg-dark-3/80 focus-visible:ring-0 focus-visible:ring-offset-0"
+            />
+            <Button
+              variant="quiet"
+              className="text-live hover:text-live"
+              disabled={busy || confirmDeleteName !== workspace.name}
+              onClick={confirmDeleteWorkspace}
+            >
+              <Trash2 size={14} /> Delete workspace
+            </Button>
+          </div>
         </div>
       )}
     </section>

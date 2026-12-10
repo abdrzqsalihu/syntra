@@ -4,12 +4,18 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 // /meeting is public so an account-free guest can open the link at all --
 // lib/meetingAccess.ts and the guest token (lib/guestSession.ts) are what
 // actually gate joining, not this middleware.
+// /api/webhooks is public because Stream calls it directly, with no Clerk
+// session -- HMAC signature verification (lib/stream-webhook.ts) is what
+// actually gates it. Fixed here: it was previously blocked by auth.protect(),
+// which would have rejected every real webhook delivery in production.
 const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/manifest.json",
   "/meeting(.*)",
+  "/api/webhooks(.*)",
+  "/api/health",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {

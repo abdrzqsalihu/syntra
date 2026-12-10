@@ -18,7 +18,7 @@ export type MeetingAccess =
   | { status: "notfound" }
   | { status: "none" | "pending" | "denied" | "host" | "member"; title: string; hostName: string };
 
-const streamClient = () => {
+export const streamClient = () => {
   const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY;
   const apiSecret = process.env.STREAM_SECRET_KEY;
   if (!apiKey || !apiSecret) throw new Error("Stream credentials are not configured");
