@@ -54,7 +54,7 @@ export default function AcceptInviteClient() {
   };
 
   const [view, setView] = useState<ViewState>({ kind: "working" });
-  const [form, setForm] = useState({ password: "" });
+  const [form, setForm] = useState({ username: "", password: "" });
   const [submitting, setSubmitting] = useState(false);
   const attempted = useRef(false);
 
@@ -116,12 +116,14 @@ export default function AcceptInviteClient() {
     setSubmitting(true);
     try {
       // Name attributes aren't a valid parameter for this Clerk instance's
-      // sign-up (verified from the live 422 body: "first_name is not a valid
-      // parameter for this request") -- it only collects email (from the
-      // ticket) and password, so that's all we send.
+      // sign-up (verified from a live 422 body: "first_name is not a valid
+      // parameter for this request"). Its actual requiredFields are
+      // username, password and email_address (the last supplied by the
+      // ticket) -- confirmed from a live missing_requirements response.
       const result = await signUp.create({
         strategy: "ticket",
         ticket,
+        username: form.username.trim() || undefined,
         password: form.password || undefined,
       });
       if (result.status === "complete") {
@@ -133,7 +135,11 @@ export default function AcceptInviteClient() {
         // name exactly what Clerk still wants; logged so it's visible without
         // digging through the Network tab.
         console.error("signUp.create({ strategy: 'ticket' }) did not complete", result);
-        setView({ kind: "error", code: "clerk_error" });
+        setView({
+          kind: "error",
+          code: "clerk_error",
+          detail: result.missingFields?.length ? `Still missing: ${result.missingFields.join(", ")}` : undefined,
+        });
       }
     } catch (e) {
       setView({ kind: "error", code: "clerk_error", detail: describeClerkFailure(e) });
@@ -156,13 +162,24 @@ export default function AcceptInviteClient() {
       <Card title="Finish setting up your account">
         <div className="flex w-full flex-col gap-3">
           <Input
+            placeholder="Username"
+            value={form.username}
+            onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+          <Input
             type="password"
             placeholder="Password"
             value={form.password}
             onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
             className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
           />
-          <Button variant="accent" disabled={submitting || !form.password} onClick={submitSignUp} className="w-full">
+          <Button
+            variant="accent"
+            disabled={submitting || !form.username.trim() || !form.password}
+            onClick={submitSignUp}
+            className="w-full"
+          >
             {submitting ? "Creating your account…" : "Join workspace"}
           </Button>
         </div>
