@@ -1,6 +1,7 @@
 "use client";
 
 import { useSignIn, useSignUp } from "@clerk/nextjs";
+import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -34,7 +35,23 @@ export default function AcceptInviteClient() {
     | { kind: "working" }
     | { kind: "needs_profile" }
     | { kind: "success"; workspaceId: string }
-    | { kind: "error"; code: AcceptInvitationErrorCode | "missing_ticket" | "clerk_error"; workspaceId?: string };
+    | {
+        kind: "error";
+        code: AcceptInvitationErrorCode | "missing_ticket" | "clerk_error";
+        workspaceId?: string;
+        detail?: string;
+      };
+
+  // Clerk's actual validation failure (e.g. which field it rejected and why)
+  // only exists in this response -- it's a direct browser-to-Clerk request
+  // that never touches our server, so no server log captures it otherwise.
+  const describeClerkFailure = (e: unknown): string | undefined => {
+    console.error("Clerk ticket flow failed", e);
+    if (isClerkAPIResponseError(e)) {
+      return e.errors.map((er) => er.longMessage ?? er.message).join(" ");
+    }
+    return undefined;
+  };
 
   const [view, setView] = useState<ViewState>({ kind: "working" });
   const [form, setForm] = useState({ firstName: "", lastName: "", password: "" });
@@ -76,10 +93,11 @@ export default function AcceptInviteClient() {
             await setActiveFromSignIn({ session: result.createdSessionId });
             await finish();
           } else {
+            console.error("signIn.create({ strategy: 'ticket' }) did not complete", result);
             setView({ kind: "error", code: "clerk_error" });
           }
-        } catch {
-          setView({ kind: "error", code: "clerk_error" });
+        } catch (e) {
+          setView({ kind: "error", code: "clerk_error", detail: describeClerkFailure(e) });
         }
       })();
       return;
@@ -109,10 +127,14 @@ export default function AcceptInviteClient() {
         setView({ kind: "working" });
         await finish();
       } else {
+        // e.g. "missing_requirements" -- result.missingFields / .unverifiedFields
+        // name exactly what Clerk still wants; logged so it's visible without
+        // digging through the Network tab.
+        console.error("signUp.create({ strategy: 'ticket' }) did not complete", result);
         setView({ kind: "error", code: "clerk_error" });
       }
-    } catch {
-      setView({ kind: "error", code: "clerk_error" });
+    } catch (e) {
+      setView({ kind: "error", code: "clerk_error", detail: describeClerkFailure(e) });
     } finally {
       setSubmitting(false);
     }
@@ -171,6 +193,7 @@ export default function AcceptInviteClient() {
   return (
     <Card title={title} icon={<XCircle className="text-white/40" size={28} aria-hidden />}>
       <p className="max-w-sm text-center text-white/60">{body}</p>
+      {view.detail && <p className="max-w-sm text-center text-xs text-white/40">{view.detail}</p>}
       {action}
     </Card>
   );
