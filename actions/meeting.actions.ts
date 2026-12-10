@@ -11,23 +11,46 @@ import {
   type MeetingAccess,
   type MeetingUser,
 } from "@/lib/meetingAccess";
+import { upsertUserFromClerk } from "@/lib/clerk-sync";
+import { db } from "@/lib/db";
+import { meetings } from "@/lib/db/schema";
 
 // Server actions: the signed-in Clerk user is the only identity these ever act as.
-// See lib/meetingAccess.ts for how access is enforced.
+// See lib/meetingAccess.ts for how access is enforced -- Stream stays the only
+// source of truth for live access; Postgres (meetings table) is a mirror for
+// history, written here, not polled.
 
 async function requireUser(): Promise<MeetingUser> {
   const u = await currentUser();
   if (!u) throw new Error("You need to be signed in");
+  await upsertUserFromClerk(db, u);
   // Same name the browser client registers with (providers/StreamClientProvider).
   return { id: u.id, name: u.username || u.id, image: u.imageUrl };
 }
 
 export async function createMeeting(input: { description?: string; startsAt?: string }) {
-  return createMeetingFor(await requireUser(), input);
+  const user = await requireUser();
+  const id = await createMeetingFor(user, input);
+  await db
+    .insert(meetings)
+    .values({
+      id,
+      title: input.description || "Instant Meeting",
+      scheduledAt: input.startsAt ? new Date(input.startsAt) : null,
+      createdBy: user.id,
+    })
+    .onConflictDoNothing();
+  return id;
 }
 
 export async function ensurePersonalRoom() {
-  return ensurePersonalRoomFor(await requireUser());
+  const user = await requireUser();
+  const id = await ensurePersonalRoomFor(user);
+  await db
+    .insert(meetings)
+    .values({ id, title: "Personal room", createdBy: user.id, isPersonalRoom: true })
+    .onConflictDoNothing();
+  return id;
 }
 
 export async function getMeetingAccess(callId: string): Promise<MeetingAccess> {

@@ -1,0 +1,125 @@
+import { relations, sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import { meetingParticipantRoleEnum, recordingStatusEnum } from "./enums";
+import { users } from "./users";
+import { workspaces } from "./workspaces";
+
+/**
+ * A read-optimized mirror of a Stream call for history, search and continuity.
+ * NEVER the source of truth for live access -- lib/meetingAccess.ts and Stream
+ * remain that. workspaceId is null for a personal/instant meeting.
+ */
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: text("id").primaryKey(), // Stream call id -- never a second identifier
+    workspaceId: text("workspace_id").references(() => workspaces.id),
+    title: text("title").notNull(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    isPersonalRoom: boolean("is_personal_room").notNull().default(false),
+  },
+  (t) => [
+    index("meetings_workspace_id_idx").on(t.workspaceId),
+    index("meetings_created_by_idx").on(t.createdBy),
+    index("meetings_scheduled_at_idx").on(t.scheduledAt),
+  ]
+);
+
+/**
+ * Historical record of who attended a meeting, independent of *current*
+ * workspace membership. Written only from Stream webhooks, never polled.
+ */
+export const meetingParticipants = pgTable(
+  "meeting_participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    meetingId: text("meeting_id")
+      .notNull()
+      .references(() => meetings.id),
+    userId: text("user_id").references(() => users.id),
+    guestId: uuid("guest_id").references(() => guests.id),
+    role: meetingParticipantRoleEnum("role").notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("meeting_participants_meeting_id_idx").on(t.meetingId),
+    index("meeting_participants_user_id_idx").on(t.userId),
+    // Exactly one of userId / guestId is set -- never both, never neither.
+    check(
+      "meeting_participants_exactly_one_identity",
+      sql`(${t.userId} IS NOT NULL) != (${t.guestId} IS NOT NULL)`
+    ),
+  ]
+);
+
+/**
+ * A non-account visitor, scoped to the one meeting their access token was
+ * issued for. claimedByUserId is set only on explicit confirmation after the
+ * guest signs up -- never auto-matched by name.
+ */
+export const guests = pgTable(
+  "guests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    claimedByUserId: text("claimed_by_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("guests_claimed_by_user_id_idx").on(t.claimedByUserId)]
+);
+
+/**
+ * Metadata mirror of a Stream-hosted recording. A meeting can have more than
+ * one if recording was stopped and restarted. Written by webhook, never polled.
+ */
+export const recordings = pgTable(
+  "recordings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    meetingId: text("meeting_id")
+      .notNull()
+      .references(() => meetings.id),
+    streamRecordingId: text("stream_recording_id").notNull(),
+    url: text("url"),
+    durationS: integer("duration_s"),
+    status: recordingStatusEnum("status").notNull().default("processing"),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("recordings_meeting_id_idx").on(t.meetingId),
+    uniqueIndex("recordings_stream_recording_id_idx").on(t.streamRecordingId),
+  ]
+);
+
+export const meetingsRelations = relations(meetings, ({ one, many }) => ({
+  workspace: one(workspaces, { fields: [meetings.workspaceId], references: [workspaces.id] }),
+  participants: many(meetingParticipants),
+  recordings: many(recordings),
+}));
+
+export type Meeting = typeof meetings.$inferSelect;
+export type NewMeeting = typeof meetings.$inferInsert;
+export type MeetingParticipant = typeof meetingParticipants.$inferSelect;
+export type NewMeetingParticipant = typeof meetingParticipants.$inferInsert;
+export type Guest = typeof guests.$inferSelect;
+export type NewGuest = typeof guests.$inferInsert;
+export type Recording = typeof recordings.$inferSelect;
+export type NewRecording = typeof recordings.$inferInsert;
