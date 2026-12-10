@@ -16,6 +16,11 @@ export const sidebarLinks = [
     label: "Previous",
   },
   {
+    icon: "Building2",
+    route: "/workspaces",
+    label: "Workspaces",
+  },
+  {
     icon: "Video",
     route: "/recordings",
     label: "Recordings",

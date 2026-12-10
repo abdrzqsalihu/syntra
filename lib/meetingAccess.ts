@@ -94,6 +94,21 @@ export async function getAccessFor(user: MeetingUser, callId: string): Promise<M
   return { status: "member", ...base };
 }
 
+/** Title/host name for a meeting, with no user identity required -- a guest with no session yet still needs these to render the gate. */
+export async function peekMeetingInfo(callId: string): Promise<MeetingAccess> {
+  const client = streamClient();
+  try {
+    const res = await client.video.call("default", callId).get();
+    return {
+      status: "none",
+      title: (res.call.custom?.description as string | undefined) || "Meeting",
+      hostName: res.call.created_by?.name || "the host",
+    };
+  } catch {
+    return { status: "notfound" };
+  }
+}
+
 /** Asks the host to let a user in. The user gets no join permission until the host admits them. */
 export async function requestToJoinFor(user: MeetingUser, callId: string): Promise<MeetingAccess> {
   const access = await getAccessFor(user, callId);

@@ -18,6 +18,7 @@ import {
   FolderOpen,
   Video,
   User,
+  Building2,
   Menu,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ const MobileNav = () => {
     FolderOpen,
     Video,
     User,
+    Building2,
   };
 
   const pathname = usePathname();

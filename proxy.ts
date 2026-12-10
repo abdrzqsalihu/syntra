@@ -1,11 +1,15 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
 // Everything is protected unless listed here.
+// /meeting is public so an account-free guest can open the link at all --
+// lib/meetingAccess.ts and the guest token (lib/guestSession.ts) are what
+// actually gate joining, not this middleware.
 const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/manifest.json",
+  "/meeting(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {

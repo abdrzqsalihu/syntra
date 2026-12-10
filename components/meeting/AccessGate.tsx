@@ -11,12 +11,15 @@ import {
   requestToJoin,
 } from "@/actions/meeting.actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { MeetingAccess } from "@/lib/meetingAccess";
 import Loader from "../Loader";
 
 export type AccessApi = {
   get: (callId: string) => Promise<MeetingAccess>;
-  request: (callId: string) => Promise<MeetingAccess>;
+  // `name` is only used by the guest api, to create the guest identity on
+  // the first request -- the signed-in api ignores it.
+  request: (callId: string, name?: string) => Promise<MeetingAccess>;
   cancel: (callId: string) => Promise<void>;
 };
 
@@ -58,14 +61,21 @@ export default function AccessGate({
   callId,
   children,
   api = serverApi,
+  requiresName = false,
+  homeHref = "/dashboard",
 }: {
   callId: string;
   children: ReactNode;
   api?: AccessApi;
+  // True for the account-free guest path: a name has to be collected before
+  // the first join request can be made at all.
+  requiresName?: boolean;
+  homeHref?: string;
 }) {
   const [access, setAccess] = useState<MeetingAccess>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -120,7 +130,7 @@ export default function AccessGate({
           This link may be incorrect, or the meeting is no longer available.
         </p>
         <Button asChild variant="accent" className="mt-6">
-          <Link href="/dashboard">Back to dashboard</Link>
+          <Link href={homeHref}>Back to dashboard</Link>
         </Button>
       </Shell>
     );
@@ -136,7 +146,7 @@ export default function AccessGate({
           {access.hostName} did not let you into &ldquo;{access.title}&rdquo;.
         </p>
         <Button asChild variant="accent" className="mt-6">
-          <Link href="/dashboard">Back to dashboard</Link>
+          <Link href={homeHref}>Back to dashboard</Link>
         </Button>
       </Shell>
     );
@@ -171,7 +181,8 @@ export default function AccessGate({
       </Shell>
     );
 
-  // status: "none". The visitor is signed in but has not been admitted.
+  // status: "none". Not yet admitted -- and, for a guest, not yet named either.
+  const nameMissing = requiresName && name.trim().length === 0;
   return (
     <Shell>
       <Badge>
@@ -181,15 +192,25 @@ export default function AccessGate({
       <p className="mt-2 text-sm text-white/70">
         {access.hostName} needs to let you in before you can join this meeting.
       </p>
+      {requiresName && (
+        <Input
+          autoFocus
+          placeholder="Your name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="mt-4 border border-gray-900/80 bg-dark-3/80 text-center focus-visible:ring-0 focus-visible:ring-offset-0"
+          maxLength={60}
+        />
+      )}
       <Button
         variant="accent"
         size="lg"
         className="mt-6 w-full"
-        disabled={busy}
+        disabled={busy || nameMissing}
         onClick={async () => {
           setBusy(true);
           try {
-            setAccess(await api.request(callId));
+            setAccess(await api.request(callId, name));
           } catch (e) {
             console.error(e);
             setFailed(true);
@@ -201,8 +222,8 @@ export default function AccessGate({
         {busy ? <Loader2 className="animate-spin" aria-hidden /> : "Ask to join"}
       </Button>
       <Button asChild variant="ghost" size="sm" className="mt-3 text-white hover:bg-white/10 hover:text-white">
-        <Link href="/dashboard">
-          <ArrowLeft aria-hidden /> Back to dashboard
+        <Link href={homeHref}>
+          <ArrowLeft aria-hidden /> {homeHref === "/dashboard" ? "Back to dashboard" : "Back home"}
         </Link>
       </Button>
     </Shell>

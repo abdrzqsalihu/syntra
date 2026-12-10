@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React from "react";
-import { Home, CalendarClock, FolderOpen, Video, User } from "lucide-react";
+import { Home, CalendarClock, FolderOpen, Video, User, Building2 } from "lucide-react";
 import { UserButton, useUser } from "@clerk/nextjs";
 
 function Sidebar() {
@@ -15,6 +15,7 @@ function Sidebar() {
     FolderOpen,
     Video,
     User,
+    Building2,
   };
   const pathname = usePathname();
   const { user } = useUser();
