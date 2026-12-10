@@ -2,3 +2,19 @@ allowBuilds:
   '@clerk/shared': true
   esbuild: true
   unrs-resolver: true
+
+# Dev-tooling-only transitive vulnerabilities (eslint's dependency chain),
+# forced to their patched versions without touching eslint's own pinned
+# major version. Not a workspace config -- no `packages:` field here.
+overrides:
+  cross-spawn: '>=7.1.0'
+  glob: '>=14.0.6'
+  minimatch: '>=11.0.8'
+  follow-redirects: '>=1.16.2'
+  source-map-js: '>=1.2.2'
+  esbuild: '>=0.25.0'
+  postcss-selector-parser: '>=6.1.5'
+  # uuid and i18next also have patched versions, but only as major bumps
+  # (9.x->11.x, 25.x->26.x) of packages this app never calls directly --
+  # internal to @stream-io/node-sdk and @stream-io/video-react-sdk. Left
+  # un-forced per "do not introduce breaking upgrades"; see the audit report.
