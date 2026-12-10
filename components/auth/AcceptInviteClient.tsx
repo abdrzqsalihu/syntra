@@ -1,0 +1,249 @@
+"use client";
+
+import { useSignIn, useSignUp } from "@clerk/nextjs";
+import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { acceptInvitation, type AcceptInvitationErrorCode } from "@/actions/workspace.actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+/**
+ * Consumes Clerk's organization-invitation ticket (`__clerk_ticket` /
+ * `__clerk_status`, appended to the redirectUrl we pass in inviteMember) and
+ * then hands off to Syntra's own `acceptInvitation`, which is the only thing
+ * that actually creates the workspace_members row. The `invitationId` query
+ * param is just a lookup key for that call -- it proves nothing on its own.
+ *
+ * Uses Clerk's classic, stable ticket-strategy API (`signIn.create` /
+ * `signUp.create` with `strategy: "ticket"`), confirmed against the
+ * installed `@clerk/types` -- not the experimental Future API.
+ */
+export default function AcceptInviteClient() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { isLoaded: signInLoaded, signIn, setActive: setActiveFromSignIn } = useSignIn();
+  const { isLoaded: signUpLoaded, signUp, setActive: setActiveFromSignUp } = useSignUp();
+
+  const invitationId = params.get("invitationId");
+  const ticket = params.get("__clerk_ticket");
+  const status = params.get("__clerk_status");
+
+  type ViewState =
+    | { kind: "working" }
+    | { kind: "needs_profile" }
+    | { kind: "success"; workspaceId: string }
+    | { kind: "error"; code: AcceptInvitationErrorCode | "missing_ticket" | "clerk_error"; workspaceId?: string };
+
+  const [view, setView] = useState<ViewState>({ kind: "working" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", password: "" });
+  const [submitting, setSubmitting] = useState(false);
+  const attempted = useRef(false);
+
+  const finish = async () => {
+    if (!invitationId) {
+      setView({ kind: "error", code: "missing_ticket" });
+      return;
+    }
+    const res = await acceptInvitation(invitationId);
+    if (res.ok) {
+      setView({ kind: "success", workspaceId: res.data.workspaceId });
+      router.replace(`/workspaces/${res.data.workspaceId}`);
+    } else {
+      setView({ kind: "error", code: res.error, workspaceId: res.workspaceId });
+    }
+  };
+
+  useEffect(() => {
+    if (attempted.current) return;
+    if (!invitationId || !ticket || !status) {
+      setView({ kind: "error", code: "missing_ticket" });
+      return;
+    }
+    if (status === "complete") {
+      attempted.current = true;
+      void finish();
+      return;
+    }
+    if (status === "sign_in") {
+      if (!signInLoaded) return;
+      attempted.current = true;
+      (async () => {
+        try {
+          const result = await signIn.create({ strategy: "ticket", ticket });
+          if (result.status === "complete") {
+            await setActiveFromSignIn({ session: result.createdSessionId });
+            await finish();
+          } else {
+            setView({ kind: "error", code: "clerk_error" });
+          }
+        } catch {
+          setView({ kind: "error", code: "clerk_error" });
+        }
+      })();
+      return;
+    }
+    if (status === "sign_up") {
+      if (!signUpLoaded) return;
+      setView({ kind: "needs_profile" });
+      return;
+    }
+    setView({ kind: "error", code: "missing_ticket" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invitationId, ticket, status, signInLoaded, signUpLoaded]);
+
+  const submitSignUp = async () => {
+    if (!ticket || !signUpLoaded) return;
+    setSubmitting(true);
+    try {
+      const result = await signUp.create({
+        strategy: "ticket",
+        ticket,
+        firstName: form.firstName.trim() || undefined,
+        lastName: form.lastName.trim() || undefined,
+        password: form.password || undefined,
+      });
+      if (result.status === "complete") {
+        await setActiveFromSignUp({ session: result.createdSessionId });
+        setView({ kind: "working" });
+        await finish();
+      } else {
+        setView({ kind: "error", code: "clerk_error" });
+      }
+    } catch {
+      setView({ kind: "error", code: "clerk_error" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (view.kind === "working") {
+    return (
+      <Card>
+        <Loader2 className="animate-spin text-accent" size={28} aria-hidden />
+        <p className="text-white/70">Completing your invitation…</p>
+      </Card>
+    );
+  }
+
+  if (view.kind === "needs_profile") {
+    return (
+      <Card title="Finish setting up your account">
+        <div className="flex w-full flex-col gap-3">
+          <Input
+            placeholder="First name"
+            value={form.firstName}
+            onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+          <Input
+            placeholder="Last name"
+            value={form.lastName}
+            onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+          <Input
+            type="password"
+            placeholder="Password"
+            value={form.password}
+            onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
+          <Button variant="accent" disabled={submitting || !form.password} onClick={submitSignUp} className="w-full">
+            {submitting ? "Creating your account…" : "Join workspace"}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+
+  if (view.kind === "success") {
+    return (
+      <Card>
+        <CheckCircle2 className="text-accent" size={28} aria-hidden />
+        <p className="text-white/70">You&apos;re in. Taking you to the workspace…</p>
+      </Card>
+    );
+  }
+
+  const { title, body, action } = describeError(view.code, view.workspaceId, router);
+  return (
+    <Card title={title} icon={<XCircle className="text-white/40" size={28} aria-hidden />}>
+      <p className="max-w-sm text-center text-white/60">{body}</p>
+      {action}
+    </Card>
+  );
+}
+
+function describeError(
+  code: AcceptInvitationErrorCode | "missing_ticket" | "clerk_error",
+  workspaceId: string | undefined,
+  router: ReturnType<typeof useRouter>
+) {
+  switch (code) {
+    case "already_accepted":
+      return {
+        title: "Already accepted",
+        body: "You've already joined this workspace.",
+        action: workspaceId ? (
+          <Button variant="accent" onClick={() => router.replace(`/workspaces/${workspaceId}`)}>
+            Go to workspace
+          </Button>
+        ) : null,
+      };
+    case "expired":
+      return {
+        title: "Invitation expired",
+        body: "This invitation link has expired. Ask whoever invited you to send a new one.",
+        action: null,
+      };
+    case "revoked":
+      return {
+        title: "Invitation revoked",
+        body: "This invitation is no longer valid.",
+        action: null,
+      };
+    case "email_mismatch":
+      return {
+        title: "Wrong account",
+        body: "This invitation was sent to a different email address. Sign in with that address and try the link again.",
+        action: null,
+      };
+    case "clerk_error":
+    case "internal_error":
+      return {
+        title: "Something went wrong",
+        body: "We couldn't complete this invitation just now. Please try again.",
+        action: (
+          <Button variant="accent" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        ),
+      };
+    default:
+      return {
+        title: "Invitation not found",
+        body: "This invitation link is invalid or no longer available.",
+        action: null,
+      };
+  }
+}
+
+function Card({
+  title,
+  icon,
+  children,
+}: {
+  title?: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-white/10 bg-plum-900 px-10 py-12 text-center shadow-2xl">
+      {icon}
+      {title && <h1 className="font-headline text-2xl font-normal">{title}</h1>}
+      {children}
+    </div>
+  );
+}

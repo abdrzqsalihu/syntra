@@ -44,13 +44,17 @@ let activeUser: FakeClerkUser;
 let fakeInvitationCounter = 0;
 let fakeInvitationRevoked = false;
 let fakeMembershipExists = false;
+let lastCreateInvitationArgs: { redirectUrl?: string } | undefined;
 
 vi.mock("@clerk/nextjs/server", () => ({
   currentUser: () => Promise.resolve(activeUser),
   clerkClient: () =>
     Promise.resolve({
       organizations: {
-        createOrganizationInvitation: () => Promise.resolve({ id: `clerk_invite_${++fakeInvitationCounter}` }),
+        createOrganizationInvitation: (args: { redirectUrl?: string }) => {
+          lastCreateInvitationArgs = args;
+          return Promise.resolve({ id: `clerk_invite_${++fakeInvitationCounter}` });
+        },
         revokeOrganizationInvitation: () => {
           fakeInvitationRevoked = true;
           return Promise.resolve({});
@@ -149,6 +153,8 @@ afterAll(async () => {
   await db.delete(users).where(eq(users.id, ownerId));
   await db.delete(users).where(eq(users.id, memberId));
   await db.delete(users).where(eq(users.id, inviteeId));
+  await db.delete(users).where(eq(users.id, "someone-else"));
+  await db.delete(users).where(eq(users.id, "expired-invitee"));
 });
 
 describe("continuity flow against a real database", () => {
@@ -262,6 +268,10 @@ describe("invitations, against a real database (Clerk's API mocked, never called
     const pending = await listPendingInvitations(workspaceIdForInvite);
     expect(pending.ok).toBe(true);
     if (pending.ok) expect(pending.data.some((i) => i.id === invitationId)).toBe(true);
+
+    // The id handed to Clerk's redirectUrl is the exact same id persisted
+    // in Postgres -- not a separately generated value.
+    expect(lastCreateInvitationArgs?.redirectUrl).toContain(`invitationId=${invitationId}`);
   });
 
   it("the invitee can't accept before Clerk's own membership step has completed", async () => {
@@ -269,6 +279,13 @@ describe("invitations, against a real database (Clerk's API mocked, never called
     fakeMembershipExists = false;
     const res = await acceptInvitation(invitationId);
     expect(res).toMatchObject({ ok: false, error: "not_found" });
+  });
+
+  it("a different signed-in user can't accept someone else's invitation", async () => {
+    asOwner(); // the owner is signed in, not the invitee this invitation is for
+    fakeMembershipExists = false;
+    const res = await acceptInvitation(invitationId);
+    expect(res).toMatchObject({ ok: false, error: "email_mismatch" });
   });
 
   it("accepting after Clerk confirms membership creates the right Syntra role", async () => {
@@ -284,7 +301,13 @@ describe("invitations, against a real database (Clerk's API mocked, never called
     expect(membership?.role).toBe("member");
   });
 
-  it("the owner can revoke a different pending invitation", async () => {
+  it("accepting again (refresh / double-open) is idempotent, not an error that loses the workspace", async () => {
+    asInvitee();
+    const res = await acceptInvitation(invitationId);
+    expect(res).toMatchObject({ ok: false, error: "already_accepted", workspaceId: workspaceIdForInvite });
+  });
+
+  it("the owner can revoke a different pending invitation, and accepting it then fails as revoked", async () => {
     asOwner();
     const second = await inviteMember({ workspaceId: workspaceIdForInvite, email: "someone-else@example.test", role: "admin" });
     expect(second.ok).toBe(true);
@@ -292,6 +315,28 @@ describe("invitations, against a real database (Clerk's API mocked, never called
       const revoked = await revokeInvitation({ workspaceId: workspaceIdForInvite, invitationId: second.data.invitationId });
       expect(revoked.ok).toBe(true);
       expect(fakeInvitationRevoked).toBe(true);
+
+      activeUser = { id: "someone-else", username: "someone-else", emailAddresses: [{ emailAddress: "someone-else@example.test" }] };
+      const res = await acceptInvitation(second.data.invitationId);
+      expect(res).toMatchObject({ ok: false, error: "revoked" });
+    }
+  });
+
+  it("an expired invitation can't be accepted even by the right, already-member-in-Clerk invitee", async () => {
+    asOwner();
+    const third = await inviteMember({ workspaceId: workspaceIdForInvite, email: "expired-invitee@example.test", role: "member" });
+    expect(third.ok).toBe(true);
+    if (third.ok) {
+      const { invitations } = await import("@/lib/db/schema");
+      await db.update(invitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(invitations.id, third.data.invitationId));
+
+      activeUser = { id: "expired-invitee", username: "expired-invitee", emailAddresses: [{ emailAddress: "expired-invitee@example.test" }] };
+      fakeMembershipExists = true;
+      const res = await acceptInvitation(third.data.invitationId);
+      expect(res).toMatchObject({ ok: false, error: "expired" });
+
+      const [row] = await db.select().from(invitations).where(eq(invitations.id, third.data.invitationId));
+      expect(row?.status).toBe("expired");
     }
   });
 });

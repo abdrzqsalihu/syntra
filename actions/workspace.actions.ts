@@ -1,7 +1,9 @@
 "use server";
 
+import { randomUUID } from "crypto";
+
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { createNotificationFor } from "@/actions/notifications.actions";
@@ -295,7 +297,12 @@ export async function inviteMember(
     // Bounds email-sending abuse of this endpoint -- Technical Specification §Security.
     if (!rateLimit(`invite:${workspaceId}`, 30, 60 * 60 * 1000)) return err("invalid_input");
 
-    const invitationId = await performWorkspaceAction(
+    // Generated up front so the same id can be handed to Clerk's redirectUrl
+    // (a lookup reference only -- acceptInvitation never trusts it as proof
+    // of anything) and persisted on the row Clerk's invitation points back to.
+    const invitationId = randomUUID();
+
+    await performWorkspaceAction(
       db,
       { workspaceId, actorId: user.id, action: "member.invite", targetType: "invitation", targetId: email },
       async (tx) => {
@@ -305,20 +312,18 @@ export async function inviteMember(
           emailAddress: email,
           role: "org:admin", // formality for Clerk's API -- see the module-level note above
           inviterUserId: user.id,
+          redirectUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/accept-invite?invitationId=${invitationId}`,
         });
 
-        const [row] = await tx
-          .insert(invitations)
-          .values({
-            workspaceId,
-            email,
-            invitedBy: user.id,
-            role,
-            clerkInvitationId: clerkInvitation.id,
-            expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
-          })
-          .returning({ id: invitations.id });
-        return row.id;
+        await tx.insert(invitations).values({
+          id: invitationId,
+          workspaceId,
+          email,
+          invitedBy: user.id,
+          role,
+          clerkInvitationId: clerkInvitation.id,
+          expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+        });
       }
     );
 
@@ -385,42 +390,94 @@ export async function listPendingInvitations(
   }
 }
 
+export type AcceptInvitationErrorCode =
+  | ActionErrorCode
+  | "expired"
+  | "revoked"
+  | "already_accepted"
+  | "email_mismatch";
+
+export type AcceptInvitationResult =
+  | { ok: true; data: { workspaceId: string } }
+  | { ok: false; error: AcceptInvitationErrorCode; workspaceId?: string };
+
 /**
  * Called by the UI after Clerk's own invitation-accept redirect returns to
- * the app. Confirms Clerk now shows the caller as an org member, then
- * creates the `workspace_members` row with the *Syntra* role stored on the
- * invitation (not Clerk's placeholder role) -- see the module-level note.
+ * the app. The invitationId is only a lookup key -- every fact it implies
+ * (who the invitee is, whether the invite is still live, which workspace it
+ * grants) is re-verified here against the signed-in Clerk user and the DB
+ * row, never trusted from the caller. Confirms Clerk now shows the caller as
+ * an org member, then creates the `workspace_members` row with the *Syntra*
+ * role stored on the invitation (not Clerk's placeholder role) -- see the
+ * module-level note.
+ *
+ * The status transition is a single conditional UPDATE ("claim" the
+ * invitation only if it's still pending and unexpired), so concurrent or
+ * repeated calls -- a double-open, a refresh, a race between two tabs -- can
+ * only ever let one caller through; everyone else lands on already_accepted.
  */
-export async function acceptInvitation(
-  invitationId: string
-): Promise<ActionResult<{ workspaceId: string }>> {
+export async function acceptInvitation(invitationId: string): Promise<AcceptInvitationResult> {
   try {
     const user = await requireUser();
     const [invitation] = await db.select().from(invitations).where(eq(invitations.id, invitationId));
-    if (!invitation || invitation.status !== "pending") return err("not_found");
-    if (invitation.email.toLowerCase() !== user.emailAddresses[0]?.emailAddress?.toLowerCase()) {
-      return err("not_found");
+    if (!invitation) return { ok: false, error: "not_found" };
+
+    const userEmail = user.emailAddresses[0]?.emailAddress?.toLowerCase();
+    if (!userEmail || invitation.email.toLowerCase() !== userEmail) {
+      return { ok: false, error: "email_mismatch" };
     }
+    if (invitation.status === "accepted") {
+      return { ok: false, error: "already_accepted", workspaceId: invitation.workspaceId };
+    }
+    if (invitation.status === "revoked") return { ok: false, error: "revoked" };
+    if (invitation.status !== "pending") return { ok: false, error: "not_found" };
     if (invitation.expiresAt.getTime() < Date.now()) {
-      await db.update(invitations).set({ status: "expired" }).where(eq(invitations.id, invitationId));
-      return err("not_found");
+      await db
+        .update(invitations)
+        .set({ status: "expired" })
+        .where(and(eq(invitations.id, invitationId), eq(invitations.status, "pending")));
+      return { ok: false, error: "expired" };
     }
 
     const client = await clerkClient();
     const memberships = await client.users.getOrganizationMembershipList({ userId: user.id });
     const isClerkMember = memberships.data.some((m) => m.organization.id === invitation.workspaceId);
-    if (!isClerkMember) return err("not_found"); // Clerk's own accept step hasn't completed yet
+    if (!isClerkMember) return { ok: false, error: "not_found" }; // Clerk's own accept step hasn't completed yet
 
+    let claimed = false;
     await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(invitations)
+        .set({ status: "accepted", acceptedAt: new Date() })
+        .where(
+          and(
+            eq(invitations.id, invitationId),
+            eq(invitations.status, "pending"),
+            gt(invitations.expiresAt, new Date())
+          )
+        )
+        .returning({ id: invitations.id });
+      if (rows.length === 0) return;
+      claimed = true;
       await tx
         .insert(workspaceMembers)
         .values({ workspaceId: invitation.workspaceId, userId: user.id, role: invitation.role })
         .onConflictDoNothing();
-      await tx
-        .update(invitations)
-        .set({ status: "accepted", acceptedAt: new Date() })
-        .where(eq(invitations.id, invitationId));
     });
+
+    if (!claimed) {
+      // Someone else (a concurrent request, or this same request retried)
+      // already won the claim between our check above and the transaction.
+      const [fresh] = await db.select().from(invitations).where(eq(invitations.id, invitationId));
+      if (fresh?.status === "accepted") {
+        return { ok: false, error: "already_accepted", workspaceId: fresh.workspaceId };
+      }
+      if (fresh?.status === "revoked") return { ok: false, error: "revoked" };
+      if (fresh && fresh.status === "pending" && fresh.expiresAt.getTime() < Date.now()) {
+        return { ok: false, error: "expired" };
+      }
+      return { ok: false, error: "not_found" };
+    }
 
     await createNotificationFor(invitation.invitedBy, "workspace_invite_accepted", {
       workspaceId: invitation.workspaceId,

@@ -8,10 +8,14 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 // session -- HMAC signature verification (lib/stream-webhook.ts) is what
 // actually gates it. Fixed here: it was previously blocked by auth.protect(),
 // which would have rejected every real webhook delivery in production.
+// /accept-invite is public because Clerk's own ticket flow (consumed there)
+// is what authenticates the invitee -- they may not have a Clerk session yet
+// when they land on it, same reasoning as /sign-in and /sign-up.
 const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
+  "/accept-invite(.*)",
   "/manifest.json",
   "/meeting(.*)",
   "/api/webhooks(.*)",
