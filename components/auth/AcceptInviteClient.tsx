@@ -54,7 +54,7 @@ export default function AcceptInviteClient() {
   };
 
   const [view, setView] = useState<ViewState>({ kind: "working" });
-  const [form, setForm] = useState({ firstName: "", lastName: "", password: "" });
+  const [form, setForm] = useState({ password: "" });
   const [submitting, setSubmitting] = useState(false);
   const attempted = useRef(false);
 
@@ -115,11 +115,13 @@ export default function AcceptInviteClient() {
     if (!ticket || !signUpLoaded) return;
     setSubmitting(true);
     try {
+      // Name attributes aren't a valid parameter for this Clerk instance's
+      // sign-up (verified from the live 422 body: "first_name is not a valid
+      // parameter for this request") -- it only collects email (from the
+      // ticket) and password, so that's all we send.
       const result = await signUp.create({
         strategy: "ticket",
         ticket,
-        firstName: form.firstName.trim() || undefined,
-        lastName: form.lastName.trim() || undefined,
         password: form.password || undefined,
       });
       if (result.status === "complete") {
@@ -153,18 +155,6 @@ export default function AcceptInviteClient() {
     return (
       <Card title="Finish setting up your account">
         <div className="flex w-full flex-col gap-3">
-          <Input
-            placeholder="First name"
-            value={form.firstName}
-            onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
-            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
-          />
-          <Input
-            placeholder="Last name"
-            value={form.lastName}
-            onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
-            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
-          />
           <Input
             type="password"
             placeholder="Password"
