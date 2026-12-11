@@ -33,6 +33,13 @@ export const meetings = pgTable(
       .notNull()
       .references(() => users.id),
     isPersonalRoom: boolean("is_personal_room").notNull().default(false),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    // Which `scheduledAt` value a reminder/missed-meeting notification was
+    // already sent for -- not a boolean, so a reschedule (a changed
+    // scheduledAt) automatically makes the job eligible again, with no
+    // separate reset step needed anywhere a reschedule might happen.
+    reminderSentForScheduledAt: timestamp("reminder_sent_for_scheduled_at", { withTimezone: true }),
+    missedNotifiedForScheduledAt: timestamp("missed_notified_for_scheduled_at", { withTimezone: true }),
   },
   (t) => [
     index("meetings_workspace_id_idx").on(t.workspaceId),

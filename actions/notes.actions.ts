@@ -53,6 +53,7 @@ export async function createNote(input: unknown): Promise<ActionResult<{ id: str
       await createNotificationsForOtherMembers(meeting.workspaceId, user.id, type === "decision" ? "new_decision" : "new_note", {
         meetingId,
         meetingTitle: meeting.title,
+        workspaceId: meeting.workspaceId,
       });
     }
 

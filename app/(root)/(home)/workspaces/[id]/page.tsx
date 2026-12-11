@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CheckSquare, History, Mail, MessageSquare, Plus, Search, ShieldAlert, Trash2, UserMinus, Video, X } from "lucide-react";
+import { CalendarClock, CheckSquare, History, Mail, MessageSquare, Plus, RefreshCw, Search, ShieldAlert, Trash2, UserMinus, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import React, { useEffect, useState } from "react";
 import { createMeeting } from "@/actions/meeting.actions";
 import { searchWorkspace, type SearchResult } from "@/actions/search.actions";
 import {
+  changeMemberRole,
   deleteWorkspace,
   getWorkspace,
   getWorkspaceActivity,
@@ -17,11 +18,13 @@ import {
   listPendingInvitations,
   listWorkspaceMeetings,
   removeMember,
+  resendInvitation,
   revokeInvitation,
   type ActivityItem,
 } from "@/actions/workspace.actions";
 import Loader from "@/components/Loader";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 
@@ -50,6 +53,8 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [confirmDeleteName, setConfirmDeleteName] = useState("");
+  const [pendingRoleChange, setPendingRoleChange] = useState<{ userId: string; name: string; from: string; to: "admin" | "member" } | null>(null);
+  const [resendingId, setResendingId] = useState<string | null>(null);
 
   const load = async () => {
     const [ws, memberRes, inviteRes, meetingRes, activityRes] = await Promise.all([
@@ -103,6 +108,39 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
       return;
     }
     await load();
+  };
+
+  const confirmRoleChange = async () => {
+    if (!pendingRoleChange) return;
+    const { userId, to } = pendingRoleChange;
+    setBusy(true);
+    try {
+      const res = await changeMemberRole({ workspaceId: id, userId, role: to });
+      if (!res.ok) {
+        toast({ title: "Could not change role" });
+        return;
+      }
+      setMembers((prev) => prev.map((m) => (m.userId === userId ? { ...m, role: to } : m)));
+      toast({ title: "Role updated" });
+    } finally {
+      setBusy(false);
+      setPendingRoleChange(null);
+    }
+  };
+
+  const resend = async (invitationId: string) => {
+    setResendingId(invitationId);
+    try {
+      const res = await resendInvitation({ workspaceId: id, invitationId });
+      if (!res.ok) {
+        toast({ title: "Could not resend invitation" });
+        return;
+      }
+      await load();
+      toast({ title: "Invitation resent" });
+    } finally {
+      setResendingId(null);
+    }
   };
 
   const startInstant = async () => {
@@ -305,7 +343,21 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
                 <p className="text-xs text-white/60">{m.email}</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-xs capitalize text-white/60">{m.role}</span>
+                {canManage && m.role !== "owner" && (workspace.role === "owner" || m.role !== "admin") ? (
+                  <select
+                    value={m.role}
+                    onChange={(e) =>
+                      setPendingRoleChange({ userId: m.userId, name: m.name, from: m.role, to: e.target.value as "admin" | "member" })
+                    }
+                    className="rounded-md border border-gray-900/80 bg-dark-3/80 px-2 py-1 text-xs capitalize"
+                    aria-label={`Change role for ${m.name}`}
+                  >
+                    <option value="member">Member</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                ) : (
+                  <span className="text-xs capitalize text-white/60">{m.role}</span>
+                )}
                 {canManage && m.role !== "owner" && (
                   <Button variant="quiet" size="sm" onClick={() => remove(m.userId)} aria-label={`Remove ${m.name}`}>
                     <UserMinus size={16} />
@@ -350,9 +402,20 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
                   <span>
                     {inv.email} <span className="text-white/50">({inv.role})</span>
                   </span>
-                  <Button variant="quiet" size="sm" onClick={() => revoke(inv.id)} aria-label={`Revoke invite to ${inv.email}`}>
-                    <X size={14} /> Revoke
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      disabled={resendingId === inv.id}
+                      onClick={() => resend(inv.id)}
+                      aria-label={`Resend invite to ${inv.email}`}
+                    >
+                      <RefreshCw size={14} className={resendingId === inv.id ? "animate-spin" : ""} /> Resend
+                    </Button>
+                    <Button variant="quiet" size="sm" onClick={() => revoke(inv.id)} aria-label={`Revoke invite to ${inv.email}`}>
+                      <X size={14} /> Revoke
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -404,6 +467,27 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
           </div>
         </div>
       )}
+
+      <Dialog open={pendingRoleChange !== null} onOpenChange={(next) => !next && setPendingRoleChange(null)}>
+        <DialogContent className="flex w-full max-w-md flex-col gap-4 border-none bg-dark-3/80 px-10 py-10 text-white">
+          <DialogTitle className="text-xl font-bold">Change role</DialogTitle>
+          {pendingRoleChange && (
+            <p className="text-sm text-white/70">
+              Change <span className="font-semibold text-white">{pendingRoleChange.name}</span> from{" "}
+              <span className="capitalize">{pendingRoleChange.from}</span> to{" "}
+              <span className="font-semibold capitalize text-white">{pendingRoleChange.to}</span>?
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="quiet" onClick={() => setPendingRoleChange(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="accent" onClick={confirmRoleChange} disabled={busy}>
+              Confirm
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

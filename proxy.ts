@@ -11,6 +11,9 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 // /accept-invite is public because Clerk's own ticket flow (consumed there)
 // is what authenticates the invitee -- they may not have a Clerk session yet
 // when they land on it, same reasoning as /sign-in and /sign-up.
+// /api/cron is public for the same reason as /api/webhooks: its caller (a
+// scheduler, not a browser) has no Clerk session -- the route's own bearer
+// secret check (CRON_SECRET) is what actually gates it.
 const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
@@ -19,6 +22,7 @@ const isPublicRoute = createRouteMatcher([
   "/manifest.json",
   "/meeting(.*)",
   "/api/webhooks(.*)",
+  "/api/cron(.*)",
   "/api/health",
 ]);
 

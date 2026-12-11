@@ -23,7 +23,8 @@ export type WorkspaceAction =
   | "member.invite"
   | "member.remove"
   | "member.changeRole"
-  | "auditLog.read";
+  | "auditLog.read"
+  | "meeting.cancel";
 
 /** The authorization matrix, Technical Specification §Auth, as literal code. */
 const MATRIX: Record<WorkspaceAction, readonly WorkspaceRole[]> = {
@@ -33,8 +34,12 @@ const MATRIX: Record<WorkspaceAction, readonly WorkspaceRole[]> = {
   "workspace.export": ["owner"],
   "member.invite": ["owner", "admin"],
   "member.remove": ["owner", "admin"],
-  "member.changeRole": ["owner"],
+  // Admins may change a plain member's role; changeMemberRole itself adds the
+  // finer-grained rule the matrix can't express -- an admin may never target
+  // another admin or the owner, only the owner can.
+  "member.changeRole": ["owner", "admin"],
   "auditLog.read": ["owner", "admin"],
+  "meeting.cancel": ["owner", "admin"],
 };
 
 export function canPerform(role: WorkspaceRole, action: WorkspaceAction): boolean {

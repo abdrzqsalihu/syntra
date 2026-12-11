@@ -15,6 +15,13 @@
       "when": 1796910703131,
       "tag": "0001_rare_shadowcat",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796987670984,
+      "tag": "0002_sour_hammerhead",
+      "breakpoints": true
     }
   ]
 }

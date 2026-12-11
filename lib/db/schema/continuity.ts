@@ -1,6 +1,6 @@
-import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import { noteStatusEnum, noteTypeEnum, notificationTypeEnum, taskStatusEnum } from "./enums";
+import { emailDeliveryStatusEnum, noteStatusEnum, noteTypeEnum, notificationTypeEnum, taskStatusEnum } from "./enums";
 import { meetings } from "./meetings";
 import { users } from "./users";
 import { workspaces } from "./workspaces";
@@ -70,8 +70,48 @@ export const notifications = pgTable(
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Set only by system-generated notifications (reminders, missed-meeting,
+    // recording-ready) that need to be safe against being delivered twice --
+    // e.g. "reminder:{meetingId}:{scheduledAtISO}:{userId}". Null (and
+    // therefore not unique-constrained against each other) for ordinary
+    // user-triggered notifications, which have no such replay risk.
+    dedupeKey: text("dedupe_key"),
   },
-  (t) => [index("notifications_user_read_idx").on(t.userId, t.readAt)]
+  (t) => [
+    index("notifications_user_read_idx").on(t.userId, t.readAt),
+    uniqueIndex("notifications_dedupe_key_idx").on(t.dedupeKey),
+  ]
+);
+
+/**
+ * Transactional email delivery record -- written *before* calling Resend, so
+ * a crash or process restart mid-send still leaves a row to retry from.
+ * `dedupeKey` (e.g. "reminder:{meetingId}:{scheduledAtISO}") is claimed with
+ * an atomic insert-or-conflict before any provider call is made, so the same
+ * logical email is never sent twice even across concurrent cron runs.
+ * `status: "sent"` means Resend *accepted* the request -- not confirmed
+ * inbox delivery, which would need Resend's own delivery webhooks (not
+ * wired up here).
+ */
+export const emailLog = pgTable(
+  "email_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    dedupeKey: text("dedupe_key").notNull(),
+    toEmail: text("to_email").notNull(),
+    type: text("type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    status: emailDeliveryStatusEnum("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    providerMessageId: text("provider_message_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("email_log_dedupe_key_idx").on(t.dedupeKey),
+    index("email_log_status_idx").on(t.status, t.updatedAt),
+  ]
 );
 
 /**
@@ -101,5 +141,7 @@ export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
+export type EmailLogEntry = typeof emailLog.$inferSelect;
+export type NewEmailLogEntry = typeof emailLog.$inferInsert;
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;

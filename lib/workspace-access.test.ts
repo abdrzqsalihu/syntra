@@ -24,9 +24,13 @@ describe("canPerform", () => {
     expect(canPerform("admin", "workspace.export")).toBe(false);
   });
 
-  it("only an owner can change a member's role", () => {
+  it("owner and admin can change a member's role at the matrix level; a plain member cannot", () => {
+    // The finer-grained rule -- an admin may act on a plain member but never
+    // on another admin or the owner -- isn't expressible in this flat
+    // role/action matrix; changeMemberRole (actions/workspace.actions.ts)
+    // enforces that itself and is covered in the integration test instead.
     expect(canPerform("owner", "member.changeRole")).toBe(true);
-    expect(canPerform("admin", "member.changeRole")).toBe(false);
+    expect(canPerform("admin", "member.changeRole")).toBe(true);
     expect(canPerform("member", "member.changeRole")).toBe(false);
   });
 
@@ -54,6 +58,7 @@ describe("canPerform", () => {
       "member.remove",
       "member.changeRole",
       "auditLog.read",
+      "meeting.cancel",
     ];
     for (const action of adminActions) {
       if (action === "workspace.update") continue; // member cannot, but asserted separately below
@@ -67,6 +72,12 @@ describe("canPerform", () => {
     expect(canPerform("member", "workspace.update")).toBe(false);
   });
 
+  it("owner and admin, but never member, can cancel a meeting", () => {
+    expect(canPerform("owner", "meeting.cancel")).toBe(true);
+    expect(canPerform("admin", "meeting.cancel")).toBe(true);
+    expect(canPerform("member", "meeting.cancel")).toBe(false);
+  });
+
   it("every role/action combination is a plain boolean, never throws", () => {
     const actions: WorkspaceAction[] = [
       "workspace.update",
@@ -77,6 +88,7 @@ describe("canPerform", () => {
       "member.remove",
       "member.changeRole",
       "auditLog.read",
+      "meeting.cancel",
     ];
     for (const role of ROLES) {
       for (const action of actions) {

@@ -35,4 +35,10 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "task_assigned",
   "new_note",
   "new_decision",
+  "meeting_reminder",
+  "meeting_missed",
+  "recording_ready",
+  "invitation_received",
 ]);
+
+export const emailDeliveryStatusEnum = pgEnum("email_delivery_status", ["pending", "sent", "failed"]);

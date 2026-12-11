@@ -67,7 +67,7 @@ export async function createTask(input: unknown): Promise<ActionResult<{ id: str
       .returning({ id: tasks.id });
 
     if (assigneeId && assigneeId !== user.id) {
-      await createNotificationFor(assigneeId, "task_assigned", { taskId: row.id, title, meetingId });
+      await createNotificationFor(assigneeId, "task_assigned", { taskId: row.id, title, meetingId, workspaceId: meeting.workspaceId });
     }
 
     return { ok: true, data: { id: row.id } };

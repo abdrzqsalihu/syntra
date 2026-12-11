@@ -1,0 +1,25 @@
+name: Meeting notifications cron
+
+# GitHub's scheduled workflows are best-effort (GitHub documents delays of
+# several minutes under load), not a real-time guarantee. The processors
+# this calls are designed around that: each claims its own work by comparing
+# against the data (a meeting's scheduledAt, a notification's dedupeKey),
+# not by trusting that a run happened on time, so a late, skipped, or
+# overlapping run degrades gracefully instead of duplicating or crashing.
+# Vercel's own daily cron (vercel.json) hits the same endpoint as a
+# fallback in case this workflow is ever disabled or GitHub Actions is down.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the notifications cron endpoint
+        run: |
+          curl --fail --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_BASE_URL }}/api/cron/notifications"

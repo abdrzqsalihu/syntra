@@ -34,6 +34,20 @@ export async function createNotificationFor(userId: string, type: NewNotificatio
   await db.insert(notifications).values({ userId, type, payload });
 }
 
+/**
+ * For system-generated notifications that might otherwise be delivered
+ * twice -- a cron run that overlaps the previous one, a retried webhook.
+ * `dedupeKey` is unique-indexed, so a repeat call is a safe no-op.
+ */
+export async function createNotificationOnce(
+  userId: string,
+  type: NewNotification["type"],
+  payload: Record<string, unknown>,
+  dedupeKey: string
+) {
+  await db.insert(notifications).values({ userId, type, payload, dedupeKey }).onConflictDoNothing();
+}
+
 export async function listMyNotifications(): Promise<
   { id: string; type: string; payload: Record<string, unknown>; readAt: Date | null; createdAt: Date }[]
 > {

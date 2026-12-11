@@ -2,8 +2,11 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 
+import { createNotificationOnce } from "@/actions/notifications.actions";
 import { db } from "@/lib/db";
-import { meetingParticipants, meetings, processedWebhookEvents, recordings } from "@/lib/db/schema";
+import { meetingParticipants, meetings, processedWebhookEvents, recordings, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { shouldSendMeetingEmails } from "@/lib/email/preferences";
+import { sendTransactionalEmail } from "@/lib/email/resend";
 import { callIdFromCid, verifyStreamSignature } from "@/lib/stream-webhook";
 
 /**
@@ -58,6 +61,14 @@ async function handleEvent(event: Record<string, any>) {
 
     case "call.recording_ready": {
       const callId = callIdFromCid(event.call_cid as string);
+      const streamRecordingId = event.call_recording?.session_id as string;
+      const url = event.call_recording?.url ?? null;
+
+      const [existing] = await db
+        .select({ status: recordings.status })
+        .from(recordings)
+        .where(eq(recordings.streamRecordingId, streamRecordingId));
+
       await db
         .insert(recordings)
         .values({
@@ -66,15 +77,24 @@ async function handleEvent(event: Record<string, any>) {
           // shape, which the reconciliation action (meeting-detail.actions.ts)
           // also keys by, so the two paths never create duplicate rows for
           // the same recording.
-          streamRecordingId: event.call_recording?.session_id as string,
-          url: event.call_recording?.url ?? null,
+          streamRecordingId,
+          url,
           status: "ready",
           readyAt: new Date(),
         })
         .onConflictDoUpdate({
           target: recordings.streamRecordingId,
-          set: { url: event.call_recording?.url ?? null, status: "ready", readyAt: new Date() },
+          set: { url, status: "ready", readyAt: new Date() },
         });
+
+      // Only notify the first time this specific recording turns ready --
+      // the webhook's own X-Webhook-Id dedupe (above) already covers an
+      // identical retried delivery, but this also covers the on-demand
+      // reconciliation button (meeting-detail.actions.ts) racing ahead of a
+      // delayed webhook for the same recording.
+      if (existing?.status !== "ready") {
+        await notifyRecordingReady(callId, streamRecordingId);
+      }
       return;
     }
 
@@ -111,5 +131,61 @@ async function handleEvent(event: Record<string, any>) {
 
     default:
       return; // other event types aren't relevant to continuity yet
+  }
+}
+
+/**
+ * Recipients are "who's authorized to see this meeting" -- the same
+ * boundary requireMeetingContext enforces for notes/tasks/chat (workspace
+ * members for a workspace meeting, just the creator for a personal one),
+ * not an attempt at "who attended." The notification/email link to the
+ * meeting detail page, never the raw Stream recording URL -- access to the
+ * actual recording is still gated by that same page's own authorization.
+ */
+async function notifyRecordingReady(meetingId: string, streamRecordingId: string) {
+  const [meeting] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
+  if (!meeting) return;
+
+  let wsName: string | null = null;
+  let recipientIds: string[];
+  if (meeting.workspaceId) {
+    // A workspace soft-deleted (workspaces.deletedAt) between the recording
+    // being made and this webhook arriving has no accessible membership for
+    // anyone (ADR-11, lib/workspace-access.ts) -- querying workspace_members
+    // directly here would bypass that and notify people about a recording
+    // in a workspace that's supposed to be gone.
+    const [workspace] = await db
+      .select({ name: workspaces.name })
+      .from(workspaces)
+      .where(and(eq(workspaces.id, meeting.workspaceId), isNull(workspaces.deletedAt)));
+    if (!workspace) return;
+    wsName = workspace.name;
+    recipientIds = (
+      await db.select({ userId: workspaceMembers.userId }).from(workspaceMembers).where(eq(workspaceMembers.workspaceId, meeting.workspaceId))
+    ).map((r) => r.userId);
+  } else {
+    recipientIds = [meeting.createdBy];
+  }
+
+  const meetingLink = meeting.workspaceId
+    ? `${process.env.NEXT_PUBLIC_BASE_URL}/workspaces/${meeting.workspaceId}/meetings/${meeting.id}`
+    : `${process.env.NEXT_PUBLIC_BASE_URL}/meeting/${meeting.id}`;
+  const payload = { meetingTitle: meeting.title, workspaceName: wsName, meetingUrl: meetingLink };
+
+  for (const userId of recipientIds) {
+    const dedupeKey = `recording:${streamRecordingId}:${userId}`;
+    // One recipient's failure (a DB hiccup, an email error) must not stop
+    // the rest of the workspace from being notified.
+    try {
+      await createNotificationOnce(userId, "recording_ready", payload, dedupeKey);
+      if (await shouldSendMeetingEmails(userId)) {
+        const [recipient] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+        if (recipient?.email) {
+          await sendTransactionalEmail({ dedupeKey, toEmail: recipient.email, type: "recording_ready", payload });
+        }
+      }
+    } catch (e) {
+      console.error("recording-ready notification failed", userId, e);
+    }
   }
 }

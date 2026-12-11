@@ -3,13 +3,14 @@
 import { randomUUID } from "crypto";
 
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { createNotificationFor } from "@/actions/notifications.actions";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { auditLog, invitations, meetings, notes, tasks, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import type { Database } from "@/lib/db/client";
+import { auditLog, invitations, meetings, notes, notifications, tasks, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   getWorkspaceMembership,
@@ -257,12 +258,23 @@ export async function changeMemberRole(input: unknown): Promise<ActionResult<{ u
         metadata: { role },
       },
       async (tx) => {
+        const [actor] = await tx
+          .select()
+          .from(workspaceMembers)
+          .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, user.id)));
         const [target] = await tx
           .select()
           .from(workspaceMembers)
           .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
-        if (target?.role === "owner") {
+        if (!target) throw new WorkspaceAccessError("not_found", "Not a member of this workspace");
+        if (target.role === "owner") {
           throw new WorkspaceAccessError("forbidden", "The owner's role cannot be changed");
+        }
+        // An admin may only act on plain members -- never on another admin,
+        // and never escalate someone to owner (the input schema already
+        // forbids that value). Only the owner may change an admin's role.
+        if (actor?.role === "admin" && target.role === "admin") {
+          throw new WorkspaceAccessError("forbidden", "Admins cannot change another admin's role");
         }
         await tx
           .update(workspaceMembers)
@@ -285,6 +297,54 @@ const inviteMemberInput = z.object({
 
 const INVITATION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, matches Clerk's own default
 
+/**
+ * Shared by inviteMember and resendInvitation -- a resend has no dedicated
+ * Clerk endpoint (the installed Backend SDK's OrganizationApi only has
+ * create/get/list/revoke), so "resend" is really "revoke, then create a
+ * fresh one" and the creation half is identical either way.
+ */
+async function createInvitationRow(
+  tx: Database,
+  params: { workspaceId: string; email: string; role: WorkspaceRole; invitedBy: string }
+): Promise<string> {
+  const { workspaceId, email, role, invitedBy } = params;
+  const invitationId = randomUUID();
+  const client = await clerkClient();
+  const clerkInvitation = await client.organizations.createOrganizationInvitation({
+    organizationId: workspaceId,
+    emailAddress: email,
+    role: "org:admin", // formality for Clerk's API -- see the module-level note above
+    inviterUserId: invitedBy,
+    redirectUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/accept-invite?invitationId=${invitationId}`,
+  });
+
+  await tx.insert(invitations).values({
+    id: invitationId,
+    workspaceId,
+    email,
+    invitedBy,
+    role: role as "admin" | "member",
+    clerkInvitationId: clerkInvitation.id,
+    expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+  });
+
+  // A nice-to-have in-app heads-up for an invitee who already has a Syntra
+  // account under that email -- they still have to use the emailed link to
+  // actually accept (only Clerk's ticket proves the email), so this links to
+  // the dashboard, not to the invite itself.
+  const [existingUser] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email.toLowerCase()));
+  if (existingUser) {
+    const [workspace] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, workspaceId));
+    await tx.insert(notifications).values({
+      userId: existingUser.id,
+      type: "invitation_received",
+      payload: { workspaceId, workspaceName: workspace?.name ?? "a workspace" },
+    });
+  }
+
+  return invitationId;
+}
+
 export async function inviteMember(
   input: unknown
 ): Promise<ActionResult<{ invitationId: string }>> {
@@ -297,37 +357,109 @@ export async function inviteMember(
     // Bounds email-sending abuse of this endpoint -- Technical Specification §Security.
     if (!rateLimit(`invite:${workspaceId}`, 30, 60 * 60 * 1000)) return err("invalid_input");
 
-    // Generated up front so the same id can be handed to Clerk's redirectUrl
-    // (a lookup reference only -- acceptInvitation never trusts it as proof
-    // of anything) and persisted on the row Clerk's invitation points back to.
-    const invitationId = randomUUID();
+    // Prevent a second active invitation for the same email -- resendInvitation
+    // is the only sanctioned way to replace a still-pending one.
+    const [existingPending] = await db
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(and(eq(invitations.workspaceId, workspaceId), eq(invitations.email, email), eq(invitations.status, "pending")));
+    if (existingPending) return err("invalid_input");
 
-    await performWorkspaceAction(
+    const invitationId = await performWorkspaceAction(
       db,
       { workspaceId, actorId: user.id, action: "member.invite", targetType: "invitation", targetId: email },
-      async (tx) => {
-        const client = await clerkClient();
-        const clerkInvitation = await client.organizations.createOrganizationInvitation({
-          organizationId: workspaceId,
-          emailAddress: email,
-          role: "org:admin", // formality for Clerk's API -- see the module-level note above
-          inviterUserId: user.id,
-          redirectUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/accept-invite?invitationId=${invitationId}`,
-        });
-
-        await tx.insert(invitations).values({
-          id: invitationId,
-          workspaceId,
-          email,
-          invitedBy: user.id,
-          role,
-          clerkInvitationId: clerkInvitation.id,
-          expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
-        });
-      }
+      (tx) => createInvitationRow(tx, { workspaceId, email, role, invitedBy: user.id })
     );
 
     return { ok: true, data: { invitationId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+const resendInvitationInput = z.object({ workspaceId: z.string().min(1), invitationId: z.string().min(1) });
+
+/**
+ * Clerk has no "resend" endpoint for an organization invitation -- verified
+ * against the installed @clerk/backend types (create/get/list/revoke only).
+ * So this revokes the old one (if Clerk still has it as pending) and issues
+ * a brand-new invitation + redirectUrl + Syntra invitation row for the same
+ * email/role/workspace, replacing rather than duplicating the old record.
+ */
+export async function resendInvitation(
+  input: unknown
+): Promise<ActionResult<{ invitationId: string }>> {
+  try {
+    const user = await requireUser();
+    const parsed = resendInvitationInput.safeParse(input);
+    if (!parsed.success) return err("invalid_input");
+    const { workspaceId, invitationId } = parsed.data;
+
+    // Step 1: atomically claim the old invitation (pending or expired only)
+    // and revoke it, then let that COMMIT on its own before step 2 ever
+    // runs. Two reasons it's split like this rather than one transaction:
+    //  - The claim itself must be atomic (a conditional UPDATE, not a
+    //    SELECT-then-check-then-UPDATE) so two concurrent resend requests on
+    //    the same invitation can't both pass validation and each go on to
+    //    create a separate new invitation for the same email.
+    //  - Clerk's revoke call is a real, irreversible side effect. If it
+    //    succeeds but step 2 (creating the replacement) then fails, this
+    //    step's "old invitation revoked" state must still survive -- a
+    //    rollback here would leave our DB believing a link Clerk already
+    //    killed is still valid.
+    const old = await performWorkspaceAction(
+      db,
+      { workspaceId, actorId: user.id, action: "member.invite", targetType: "invitation", targetId: invitationId },
+      async (tx) => {
+        const claimed = await tx
+          .update(invitations)
+          .set({ status: "revoked" })
+          .where(
+            and(
+              eq(invitations.id, invitationId),
+              eq(invitations.workspaceId, workspaceId),
+              or(eq(invitations.status, "pending"), eq(invitations.status, "expired"))
+            )
+          )
+          .returning({ email: invitations.email, role: invitations.role, clerkInvitationId: invitations.clerkInvitationId });
+        if (claimed.length === 0) {
+          const [fresh] = await tx.select().from(invitations).where(eq(invitations.id, invitationId));
+          if (!fresh || fresh.workspaceId !== workspaceId) {
+            throw new WorkspaceAccessError("not_found", "Invitation not found in this workspace");
+          }
+          if (fresh.status === "accepted") {
+            throw new WorkspaceAccessError("forbidden", "This invitation has already been accepted");
+          }
+          throw new WorkspaceAccessError("forbidden", "This invitation was already revoked or is being resent");
+        }
+
+        const client = await clerkClient();
+        try {
+          await client.organizations.revokeOrganizationInvitation({
+            organizationId: workspaceId,
+            invitationId: claimed[0].clerkInvitationId,
+            requestingUserId: user.id,
+          });
+        } catch {
+          // Clerk may already consider it gone (expired on its side, etc.)
+          // -- fine, we're superseding it either way.
+        }
+        return claimed[0];
+      }
+    );
+
+    // Step 2: create the replacement. If this throws, the old invitation
+    // stays correctly revoked from step 1 -- the caller sees an error and
+    // can retry (which will just invite fresh, since there's no longer a
+    // conflicting pending row), rather than the system silently disagreeing
+    // with Clerk about whether the old link still works.
+    const newInvitationId = await performWorkspaceAction(
+      db,
+      { workspaceId, actorId: user.id, action: "member.invite", targetType: "invitation", targetId: old.email },
+      (tx) => createInvitationRow(tx, { workspaceId, email: old.email, role: old.role, invitedBy: user.id })
+    );
+
+    return { ok: true, data: { invitationId: newInvitationId } };
   } catch (e) {
     return fromCaught(e);
   }
