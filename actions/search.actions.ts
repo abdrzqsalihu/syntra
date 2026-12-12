@@ -27,7 +27,9 @@ export type SearchResult = {
   kind: "meeting" | "note" | "decision" | "task";
   id: string;
   meetingId: string | null;
+  meetingTitle: string | null; // the containing meeting, for a note/decision/task result's context line
   title: string;
+  status?: "open" | "done"; // tasks only
 };
 
 export async function searchWorkspace(
@@ -52,26 +54,36 @@ export async function searchWorkspace(
       .where(and(eq(meetings.workspaceId, workspaceId), matches(meetings.title)))
       .limit(10),
     db
-      .select({ id: notes.id, meetingId: notes.meetingId, type: notes.type, body: notes.body })
+      .select({ id: notes.id, meetingId: notes.meetingId, meetingTitle: meetings.title, type: notes.type, body: notes.body })
       .from(notes)
+      .innerJoin(meetings, eq(meetings.id, notes.meetingId))
       .where(and(eq(notes.workspaceId, workspaceId), eq(notes.status, "published"), matches(notes.body)))
       .limit(10),
     db
-      .select({ id: tasks.id, meetingId: tasks.meetingId, title: tasks.title })
+      .select({ id: tasks.id, meetingId: tasks.meetingId, meetingTitle: meetings.title, title: tasks.title, status: tasks.status })
       .from(tasks)
+      .innerJoin(meetings, eq(meetings.id, tasks.meetingId))
       .where(and(eq(tasks.workspaceId, workspaceId), matches(tasks.title)))
       .limit(10),
   ]);
 
   const results: SearchResult[] = [
-    ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, meetingId: m.id, title: m.title })),
+    ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, meetingId: m.id, meetingTitle: null, title: m.title })),
     ...noteRows.map((n) => ({
       kind: (n.type === "decision" ? "decision" : "note") as "decision" | "note",
       id: n.id,
       meetingId: n.meetingId,
+      meetingTitle: n.meetingTitle,
       title: n.body.length > 100 ? `${n.body.slice(0, 100)}…` : n.body,
     })),
-    ...taskRows.map((t) => ({ kind: "task" as const, id: t.id, meetingId: t.meetingId, title: t.title })),
+    ...taskRows.map((t) => ({
+      kind: "task" as const,
+      id: t.id,
+      meetingId: t.meetingId,
+      meetingTitle: t.meetingTitle,
+      title: t.title,
+      status: t.status,
+    })),
   ];
 
   return { ok: true, data: results };

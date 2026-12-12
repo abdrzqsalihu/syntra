@@ -85,6 +85,24 @@ export async function updateNote(input: unknown): Promise<ActionResult<{ id: str
   }
 }
 
+export async function deleteNote(noteId: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const user = await requireUser();
+    const [note] = await db.select().from(notes).where(eq(notes.id, noteId));
+    if (!note) return err("not_found");
+
+    // Same bar as editing: the author, or a workspace owner/admin (or the
+    // creator of a personal meeting) acting on someone else's note.
+    const { role } = await requireMeetingContext(db, note.meetingId, user.id);
+    if (note.authorId !== user.id && !canManageOthers(role)) return err("not_found");
+
+    await db.delete(notes).where(eq(notes.id, noteId));
+    return { ok: true, data: { id: noteId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
 export async function listMeetingNotes(
   meetingId: string
 ): Promise<ActionResult<{ id: string; type: "note" | "decision"; body: string; authorName: string; authorId: string; createdAt: Date }[]>> {

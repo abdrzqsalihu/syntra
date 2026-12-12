@@ -26,6 +26,11 @@ export const meetings = pgTable(
     id: text("id").primaryKey(), // Stream call id -- never a second identifier
     workspaceId: text("workspace_id").references(() => workspaces.id),
     title: text("title").notNull(),
+    // The one reliable timestamp every meeting has, scheduled or not --
+    // scheduledAt is null for an instant meeting, so "when was this created"
+    // has no other source. Never use epoch/0 as a fallback for a missing
+    // date; this column exists so nothing ever needs to.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),

@@ -100,7 +100,11 @@ afterAll(async () => {
   for (const id of [ownerId, adminAId, adminBId, memberId]) {
     await db.delete(users).where(eq(users.id, id));
   }
-});
+  // This file's cleanup spans ~8 deletes against the real Neon dev
+  // database -- the default 10s hook timeout is occasionally too tight
+  // under cold-start/slow-connection conditions, even though every
+  // individual query is fast.
+}, 30000);
 
 describe("role management permission boundaries (changeMemberRole)", () => {
   it("an admin can promote a plain member to admin", async () => {
@@ -316,6 +320,18 @@ describe("meeting reminders and missed meetings (recipient = creator only, real 
 });
 
 describe("email delivery idempotency (lib/email/resend.ts, real email_log table, no provider call)", () => {
+  // Deliberately exercising the "no provider configured" path, not a mock
+  // of Resend itself -- stubbed per-test (not globally) so this stays
+  // correct and network-free even now that a real RESEND_API_KEY is
+  // configured in this dev environment, rather than ever actually emailing
+  // the fake "nobody-flows@example.test" address.
+  beforeAll(() => {
+    vi.stubEnv("RESEND_API_KEY", "");
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("the same dedupeKey only ever creates one email_log row, even sent twice", async () => {
     const dedupeKey = `${run}-email-dedupe`;
     await sendTransactionalEmail({

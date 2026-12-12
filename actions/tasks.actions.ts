@@ -103,8 +103,28 @@ export async function updateTaskStatus(input: unknown): Promise<ActionResult<{ i
   }
 }
 
+export async function deleteTask(taskId: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const user = await requireUser();
+    const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId));
+    if (!task || !task.meetingId) return err("not_found");
+
+    // Same bar as elsewhere: the task's creator, or a workspace owner/admin
+    // (or the creator of a personal meeting) acting on someone else's task.
+    // Being the *assignee* is not enough to delete it -- that's a narrower
+    // permission (updateTaskStatus) than removing the task outright.
+    const { role } = await requireMeetingContext(db, task.meetingId, user.id);
+    if (task.createdBy !== user.id && !canManageOthers(role)) return err("not_found");
+
+    await db.delete(tasks).where(eq(tasks.id, taskId));
+    return { ok: true, data: { id: taskId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
 export async function listMeetingTasks(meetingId: string): Promise<
-  ActionResult<{ id: string; title: string; status: "open" | "done"; assigneeName: string | null; dueAt: Date | null }[]>
+  ActionResult<{ id: string; title: string; status: "open" | "done"; assigneeName: string | null; dueAt: Date | null; authorId: string }[]>
 > {
   try {
     const user = await requireUser();
@@ -117,6 +137,7 @@ export async function listMeetingTasks(meetingId: string): Promise<
         status: tasks.status,
         dueAt: tasks.dueAt,
         assigneeName: users.name,
+        authorId: tasks.createdBy,
       })
       .from(tasks)
       .leftJoin(users, eq(users.id, tasks.assigneeId))

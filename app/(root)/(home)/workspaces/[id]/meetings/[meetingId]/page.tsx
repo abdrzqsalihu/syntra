@@ -1,21 +1,23 @@
 "use client";
 
-import { Check, PlayCircle, Plus, RefreshCw, Users, Video } from "lucide-react";
+import { useUser } from "@clerk/nextjs";
+import { Check, PlayCircle, Plus, RefreshCw, Trash2, Users, Video, X } from "lucide-react";
 import Link from "next/link";
 import React, { useEffect, useState } from "react";
 
 import { getMeetingDetail, reconcileRecordings, type MeetingDetail } from "@/actions/meeting-detail.actions";
-import { createNote, listMeetingNotes } from "@/actions/notes.actions";
-import { createTask, listMeetingTasks, updateTaskStatus } from "@/actions/tasks.actions";
+import { createNote, deleteNote, listMeetingNotes } from "@/actions/notes.actions";
+import { createTask, deleteTask, listMeetingTasks, updateTaskStatus } from "@/actions/tasks.actions";
 import { listMembers } from "@/actions/workspace.actions";
 import Loader from "@/components/Loader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { deriveMeetingStatus, isMeetingJoinable, meetingStatusLabel } from "@/lib/meeting-status";
 
-type NoteRow = { id: string; type: "note" | "decision"; body: string; authorName: string; createdAt: Date };
-type TaskRow = { id: string; title: string; status: "open" | "done"; assigneeName: string | null; dueAt: Date | null };
+type NoteRow = { id: string; type: "note" | "decision"; body: string; authorName: string; authorId: string; createdAt: Date };
+type TaskRow = { id: string; title: string; status: "open" | "done"; assigneeName: string | null; dueAt: Date | null; authorId: string };
 type MemberOption = { userId: string; name: string };
 
 export default function MeetingDetailPage({
@@ -25,6 +27,7 @@ export default function MeetingDetailPage({
 }) {
   const { id: workspaceId, meetingId } = React.use(params);
   const { toast } = useToast();
+  const { user } = useUser();
 
   const [meeting, setMeeting] = useState<MeetingDetail>();
   const [notes, setNotes] = useState<NoteRow[]>([]);
@@ -38,6 +41,9 @@ export default function MeetingDetailPage({
   const [taskAssignee, setTaskAssignee] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkingRecordings, setCheckingRecordings] = useState(false);
+  const [confirmingNoteId, setConfirmingNoteId] = useState<string | null>(null);
+  const [confirmingTaskId, setConfirmingTaskId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = async () => {
     const [meetingRes, noteRes, taskRes, memberRes] = await Promise.all([
@@ -78,6 +84,22 @@ export default function MeetingDetailPage({
     }
   };
 
+  const removeNote = async (noteId: string) => {
+    setDeletingId(noteId);
+    try {
+      const res = await deleteNote(noteId);
+      if (!res.ok) {
+        toast({ title: "Could not delete note" });
+        return;
+      }
+      setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      toast({ title: "Deleted" });
+    } finally {
+      setDeletingId(null);
+      setConfirmingNoteId(null);
+    }
+  };
+
   const addTask = async () => {
     if (!taskTitle.trim()) return;
     setBusy(true);
@@ -92,6 +114,22 @@ export default function MeetingDetailPage({
       await load();
     } finally {
       setBusy(false);
+    }
+  };
+
+  const removeTask = async (taskId: string) => {
+    setDeletingId(taskId);
+    try {
+      const res = await deleteTask(taskId);
+      if (!res.ok) {
+        toast({ title: "Could not delete task" });
+        return;
+      }
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      toast({ title: "Deleted" });
+    } finally {
+      setDeletingId(null);
+      setConfirmingTaskId(null);
     }
   };
 
@@ -124,6 +162,12 @@ export default function MeetingDetailPage({
 
   const decisions = notes.filter((n) => n.type === "decision");
   const plainNotes = notes.filter((n) => n.type === "note");
+  const status = deriveMeetingStatus(meeting);
+  // "creator" (a personal meeting) and "owner"/"admin" can manage everyone
+  // else's notes/tasks -- the server enforces this independently; this only
+  // decides whether to show the button at all.
+  const canManageOthers = meeting.role === "owner" || meeting.role === "admin" || meeting.role === "creator";
+  const canDelete = (authorId: string) => canManageOthers || authorId === user?.id;
 
   return (
     <section className="flex size-full flex-col gap-10 text-white">
@@ -131,11 +175,18 @@ export default function MeetingDetailPage({
         <div>
           <h1 className="text-xl font-bold md:text-3xl">{meeting.title}</h1>
           <p className="mt-1 text-sm text-white/60">
-            {meeting.scheduledAt ? new Date(meeting.scheduledAt).toLocaleString() : null}
-            {meeting.endedAt ? " · Ended" : " · Not ended"}
+            {status === "scheduled" && meeting.scheduledAt ? new Date(meeting.scheduledAt).toLocaleString() : new Date(meeting.createdAt).toLocaleString()}
+            {" · "}
+            <span
+              className={
+                status === "cancelled" ? "text-white/40" : status === "live" ? "text-live" : status === "ended" ? "text-white/50" : "text-accent"
+              }
+            >
+              {meetingStatusLabel(status)}
+            </span>
           </p>
         </div>
-        {!meeting.endedAt && (
+        {isMeetingJoinable(status) && (
           <Button asChild variant="accent">
             <Link href={`/meeting/${meeting.id}`}>
               <Video size={16} /> Join
@@ -144,16 +195,20 @@ export default function MeetingDetailPage({
         )}
       </div>
 
-      {meeting.endedAt && (
+      {(status === "ended" || status === "cancelled") && (
         <div>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold uppercase tracking-wider text-white/50">Recording</h2>
-            <Button variant="quiet" size="sm" disabled={checkingRecordings} onClick={checkRecordings}>
-              <RefreshCw size={14} className={checkingRecordings ? "animate-spin" : ""} /> Check for new recordings
-            </Button>
+            {status === "ended" && (
+              <Button variant="quiet" size="sm" disabled={checkingRecordings} onClick={checkRecordings}>
+                <RefreshCw size={14} className={checkingRecordings ? "animate-spin" : ""} /> Check for new recordings
+              </Button>
+            )}
           </div>
           {meeting.recordings.length === 0 ? (
-            <p className="text-sm text-white/60">No recording yet -- a webhook can take a minute, or it may have been missed.</p>
+            <p className="text-sm text-white/60">
+              {status === "cancelled" ? "This meeting was cancelled before it took place." : "No recording yet -- a webhook can take a minute, or it may have been missed."}
+            </p>
           ) : (
             <div className="flex flex-col gap-2">
               {meeting.recordings.map((r) => (
@@ -192,9 +247,21 @@ export default function MeetingDetailPage({
         <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-white/50">Decisions</h2>
         <div className="flex flex-col gap-2">
           {decisions.map((d) => (
-            <div key={d.id} className="rounded-lg border border-dark-2/40 bg-dark-2/10 px-4 py-3">
-              <p className="text-sm">{d.body}</p>
-              <p className="mt-1 text-xs text-white/50">{d.authorName}</p>
+            <div key={d.id} className="flex items-start justify-between gap-3 rounded-lg border border-dark-2/40 bg-dark-2/10 px-4 py-3">
+              <div>
+                <p className="text-sm">{d.body}</p>
+                <p className="mt-1 text-xs text-white/50">{d.authorName}</p>
+              </div>
+              {canDelete(d.authorId) && (
+                <DeleteControl
+                  confirming={confirmingNoteId === d.id}
+                  deleting={deletingId === d.id}
+                  onStart={() => setConfirmingNoteId(d.id)}
+                  onCancel={() => setConfirmingNoteId(null)}
+                  onConfirm={() => removeNote(d.id)}
+                  label="decision"
+                />
+              )}
             </div>
           ))}
           {decisions.length === 0 && <p className="text-sm text-white/60">No decisions recorded yet.</p>}
@@ -205,9 +272,21 @@ export default function MeetingDetailPage({
         <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-white/50">Notes</h2>
         <div className="flex flex-col gap-2">
           {plainNotes.map((n) => (
-            <div key={n.id} className="rounded-lg border border-gray-900/80 px-4 py-3">
-              <p className="text-sm">{n.body}</p>
-              <p className="mt-1 text-xs text-white/50">{n.authorName}</p>
+            <div key={n.id} className="flex items-start justify-between gap-3 rounded-lg border border-gray-900/80 px-4 py-3">
+              <div>
+                <p className="text-sm">{n.body}</p>
+                <p className="mt-1 text-xs text-white/50">{n.authorName}</p>
+              </div>
+              {canDelete(n.authorId) && (
+                <DeleteControl
+                  confirming={confirmingNoteId === n.id}
+                  deleting={deletingId === n.id}
+                  onStart={() => setConfirmingNoteId(n.id)}
+                  onCancel={() => setConfirmingNoteId(null)}
+                  onConfirm={() => removeNote(n.id)}
+                  label="note"
+                />
+              )}
             </div>
           ))}
           {plainNotes.length === 0 && <p className="text-sm text-white/60">No notes yet.</p>}
@@ -249,7 +328,19 @@ export default function MeetingDetailPage({
                 </button>
                 <span className={t.status === "done" ? "text-white/50 line-through" : ""}>{t.title}</span>
               </div>
-              {t.assigneeName && <span className="text-xs text-white/60">{t.assigneeName}</span>}
+              <div className="flex items-center gap-3">
+                {t.assigneeName && <span className="text-xs text-white/60">{t.assigneeName}</span>}
+                {canDelete(t.authorId) && (
+                  <DeleteControl
+                    confirming={confirmingTaskId === t.id}
+                    deleting={deletingId === t.id}
+                    onStart={() => setConfirmingTaskId(t.id)}
+                    onCancel={() => setConfirmingTaskId(null)}
+                    onConfirm={() => removeTask(t.id)}
+                    label="task"
+                  />
+                )}
+              </div>
             </div>
           ))}
           {tasks.length === 0 && <p className="text-sm text-white/60">No tasks yet.</p>}
@@ -279,5 +370,41 @@ export default function MeetingDetailPage({
         </div>
       </div>
     </section>
+  );
+}
+
+/** A tiny two-step delete control -- click once to ask, once more to actually delete. No modal for something this small. */
+function DeleteControl({
+  confirming,
+  deleting,
+  onStart,
+  onCancel,
+  onConfirm,
+  label,
+}: {
+  confirming: boolean;
+  deleting: boolean;
+  onStart: () => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+  label: string;
+}) {
+  if (!confirming) {
+    return (
+      <button type="button" onClick={onStart} aria-label={`Delete ${label}`} className="shrink-0 text-white/40 hover:text-live">
+        <Trash2 size={14} />
+      </button>
+    );
+  }
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 text-xs">
+      <span className="text-white/60">Delete?</span>
+      <button type="button" onClick={onConfirm} disabled={deleting} className="font-semibold text-live hover:text-live/80">
+        {deleting ? "…" : "Yes"}
+      </button>
+      <button type="button" onClick={onCancel} disabled={deleting} aria-label="Cancel" className="text-white/40 hover:text-white">
+        <X size={12} />
+      </button>
+    </div>
   );
 }

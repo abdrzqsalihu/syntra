@@ -4,9 +4,11 @@ import { randomUUID } from "crypto";
 
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { createNotificationFor } from "@/actions/notifications.actions";
+import { describeAuditEntry } from "@/lib/activity-labels";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/client";
@@ -247,6 +249,14 @@ export async function changeMemberRole(input: unknown): Promise<ActionResult<{ u
     if (!parsed.success) return err("invalid_input");
     const { workspaceId, userId, role } = parsed.data;
 
+    // A snapshot only, purely for the audit/activity entry ("changed from X
+    // to Y") -- the transaction below re-reads and re-validates the real
+    // target row itself, so a stale snapshot here can't weaken enforcement.
+    const [targetSnapshot] = await db
+      .select({ role: workspaceMembers.role })
+      .from(workspaceMembers)
+      .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
+
     await performWorkspaceAction(
       db,
       {
@@ -255,7 +265,7 @@ export async function changeMemberRole(input: unknown): Promise<ActionResult<{ u
         action: "member.changeRole",
         targetType: "workspace_member",
         targetId: userId,
-        metadata: { role },
+        metadata: { role, previousRole: targetSnapshot?.role },
       },
       async (tx) => {
         const [actor] = await tx
@@ -626,18 +636,28 @@ export type ActivityItem =
   | { kind: "meeting"; id: string; title: string; at: Date }
   | { kind: "note"; id: string; meetingId: string; title: string; authorName: string; at: Date }
   | { kind: "decision"; id: string; meetingId: string; title: string; authorName: string; at: Date }
-  | { kind: "task"; id: string; meetingId: string | null; title: string; at: Date };
+  | { kind: "task"; id: string; meetingId: string | null; title: string; at: Date }
+  | { kind: "member"; id: string; title: string; at: Date };
 
-/** The workspace Overview feed: a reverse-chronological merge of meetings, notes, decisions and tasks. */
+// Which audit actions are meaningful enough to surface in the lighter,
+// day-to-day Recent Activity feed -- deliberately a small allowlist, not
+// every row the full Audit Log shows, so this stays a highlight reel rather
+// than becoming a second copy of that log (per the product's intent here).
+const ACTIVITY_WORTHY_AUDIT_ACTIONS = new Set(["member.invite", "member.remove", "member.changeRole"]);
+
+/** The workspace Overview feed: a reverse-chronological merge of meetings, notes, decisions, tasks and the most relevant membership events. */
 export async function getWorkspaceActivity(workspaceId: string): Promise<ActionResult<ActivityItem[]>> {
   try {
     const user = await requireUser();
     const membership = await getWorkspaceMembership(db, workspaceId, user.id);
     if (!membership) return err("not_found");
 
-    const [meetingRows, noteRows, taskRows] = await Promise.all([
+    const actorUsers = alias(users, "activity_actor_users");
+    const targetUsers = alias(users, "activity_target_users");
+
+    const [meetingRows, noteRows, taskRows, auditRows] = await Promise.all([
       db
-        .select({ id: meetings.id, title: meetings.title, at: meetings.scheduledAt, ended: meetings.endedAt })
+        .select({ id: meetings.id, title: meetings.title, at: meetings.scheduledAt, ended: meetings.endedAt, created: meetings.createdAt })
         .from(meetings)
         .where(eq(meetings.workspaceId, workspaceId))
         .limit(20),
@@ -659,10 +679,27 @@ export async function getWorkspaceActivity(workspaceId: string): Promise<ActionR
         .from(tasks)
         .where(eq(tasks.workspaceId, workspaceId))
         .limit(20),
+      db
+        .select({
+          id: auditLog.id,
+          action: auditLog.action,
+          targetType: auditLog.targetType,
+          targetId: auditLog.targetId,
+          metadata: auditLog.metadata,
+          actorName: actorUsers.name,
+          targetName: targetUsers.name,
+          at: auditLog.createdAt,
+        })
+        .from(auditLog)
+        .leftJoin(actorUsers, eq(actorUsers.id, auditLog.actorId))
+        .leftJoin(targetUsers, eq(targetUsers.id, auditLog.targetId))
+        .where(eq(auditLog.workspaceId, workspaceId))
+        .orderBy(desc(auditLog.createdAt))
+        .limit(10),
     ]);
 
     const items: ActivityItem[] = [
-      ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, title: m.title, at: m.ended ?? m.at ?? new Date(0) })),
+      ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, title: m.title, at: m.ended ?? m.at ?? m.created })),
       ...noteRows.map((n) => ({
         kind: (n.type === "decision" ? "decision" : "note") as "decision" | "note",
         id: n.id,
@@ -672,6 +709,9 @@ export async function getWorkspaceActivity(workspaceId: string): Promise<ActionR
         at: n.at,
       })),
       ...taskRows.map((t) => ({ kind: "task" as const, id: t.id, meetingId: t.meetingId, title: t.title, at: t.at })),
+      ...auditRows
+        .filter((a) => ACTIVITY_WORTHY_AUDIT_ACTIONS.has(a.action))
+        .map((a) => ({ kind: "member" as const, id: a.id, title: describeAuditEntry(a), at: a.at })),
     ];
 
     items.sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -682,7 +722,7 @@ export async function getWorkspaceActivity(workspaceId: string): Promise<ActionR
 }
 
 export async function listWorkspaceMeetings(workspaceId: string): Promise<
-  ActionResult<{ id: string; title: string; scheduledAt: Date | null; endedAt: Date | null }[]>
+  ActionResult<{ id: string; title: string; scheduledAt: Date | null; startedAt: Date | null; endedAt: Date | null; cancelledAt: Date | null }[]>
 > {
   try {
     const user = await requireUser();
@@ -690,7 +730,14 @@ export async function listWorkspaceMeetings(workspaceId: string): Promise<
     if (!membership) return err("not_found");
 
     const rows = await db
-      .select({ id: meetings.id, title: meetings.title, scheduledAt: meetings.scheduledAt, endedAt: meetings.endedAt })
+      .select({
+        id: meetings.id,
+        title: meetings.title,
+        scheduledAt: meetings.scheduledAt,
+        startedAt: meetings.startedAt,
+        endedAt: meetings.endedAt,
+        cancelledAt: meetings.cancelledAt,
+      })
       .from(meetings)
       .where(eq(meetings.workspaceId, workspaceId));
 
@@ -702,19 +749,33 @@ export async function listWorkspaceMeetings(workspaceId: string): Promise<
 
 export async function listAuditLog(
   workspaceId: string
-): Promise<ActionResult<{ id: string; actorId: string | null; action: string; targetType: string; targetId: string; createdAt: Date }[]>> {
+): Promise<ActionResult<{ id: string; summary: string; createdAt: Date }[]>> {
   try {
     const user = await requireUser();
     await requireWorkspaceRole(db, workspaceId, user.id, "auditLog.read");
 
+    const actorUsers = alias(users, "audit_actor_users");
+    const targetUsers = alias(users, "audit_target_users");
+
     const rows = await db
-      .select()
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        targetType: auditLog.targetType,
+        targetId: auditLog.targetId,
+        metadata: auditLog.metadata,
+        actorName: actorUsers.name,
+        targetName: targetUsers.name,
+        createdAt: auditLog.createdAt,
+      })
       .from(auditLog)
+      .leftJoin(actorUsers, eq(actorUsers.id, auditLog.actorId))
+      .leftJoin(targetUsers, eq(targetUsers.id, auditLog.targetId))
       .where(eq(auditLog.workspaceId, workspaceId))
       .orderBy(desc(auditLog.createdAt))
       .limit(50);
 
-    return { ok: true, data: rows };
+    return { ok: true, data: rows.map((r) => ({ id: r.id, summary: describeAuditEntry(r), createdAt: r.createdAt })) };
   } catch (e) {
     return fromCaught(e);
   }

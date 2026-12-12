@@ -19,8 +19,11 @@ async function requireUser() {
 export type MeetingDetail = {
   id: string;
   title: string;
+  createdAt: Date;
   scheduledAt: Date | null;
+  startedAt: Date | null;
   endedAt: Date | null;
+  cancelledAt: Date | null;
   workspaceId: string | null;
   role: MeetingRole;
   participants: { name: string; role: string; joinedAt: Date }[];
@@ -56,8 +59,11 @@ export async function getMeetingDetail(
       data: {
         id: meeting.id,
         title: meeting.title,
+        createdAt: meeting.createdAt,
         scheduledAt: meeting.scheduledAt,
+        startedAt: meeting.startedAt,
         endedAt: meeting.endedAt,
+        cancelledAt: meeting.cancelledAt,
         workspaceId: meeting.workspaceId,
         role,
         participants: participantRows.map((p) => ({

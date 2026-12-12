@@ -1,12 +1,11 @@
 "use client";
 
-import { CalendarClock, CheckSquare, History, Mail, MessageSquare, Plus, RefreshCw, Search, ShieldAlert, Trash2, UserMinus, Video, X } from "lucide-react";
+import { CalendarClock, CheckSquare, History, Mail, MessageSquare, Plus, RefreshCw, ShieldAlert, Trash2, UserMinus, Users, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 
 import { createMeeting } from "@/actions/meeting.actions";
-import { searchWorkspace, type SearchResult } from "@/actions/search.actions";
 import {
   changeMemberRole,
   deleteWorkspace,
@@ -26,12 +25,14 @@ import Loader from "@/components/Loader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import WorkspaceSearch from "@/components/WorkspaceSearch";
 import { useToast } from "@/hooks/use-toast";
+import { deriveMeetingStatus, meetingStatusLabel } from "@/lib/meeting-status";
 
 type Member = { userId: string; name: string; email: string; role: string };
 type Invitation = { id: string; email: string; role: string; expiresAt: Date };
-type WorkspaceMeeting = { id: string; title: string; scheduledAt: Date | null; endedAt: Date | null };
-type AuditRow = { id: string; actorId: string | null; action: string; targetType: string; targetId: string; createdAt: Date };
+type WorkspaceMeeting = { id: string; title: string; scheduledAt: Date | null; startedAt: Date | null; endedAt: Date | null; cancelledAt: Date | null };
+type AuditRow = { id: string; summary: string; createdAt: Date };
 
 export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
@@ -50,11 +51,11 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
   const [scheduleAt, setScheduleAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[] | null>(null);
   const [confirmDeleteName, setConfirmDeleteName] = useState("");
   const [pendingRoleChange, setPendingRoleChange] = useState<{ userId: string; name: string; from: string; to: "admin" | "member" } | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<{ userId: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const load = async () => {
     const [ws, memberRes, inviteRes, meetingRes, activityRes] = await Promise.all([
@@ -101,13 +102,21 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
     }
   };
 
-  const remove = async (userId: string) => {
-    const res = await removeMember({ workspaceId: id, userId });
-    if (!res.ok) {
-      toast({ title: "Could not remove member" });
-      return;
+  const confirmRemoveMember = async () => {
+    if (!pendingRemoval || removing) return;
+    setRemoving(true);
+    try {
+      const res = await removeMember({ workspaceId: id, userId: pendingRemoval.userId });
+      if (!res.ok) {
+        toast({ title: "Could not remove member", description: "Please try again." });
+        return;
+      }
+      setMembers((prev) => prev.filter((m) => m.userId !== pendingRemoval.userId));
+      toast({ title: `${pendingRemoval.name} was removed` });
+      setPendingRemoval(null);
+    } finally {
+      setRemoving(false);
     }
-    await load();
   };
 
   const confirmRoleChange = async () => {
@@ -184,15 +193,6 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
     await load();
   };
 
-  const search = async () => {
-    if (!query.trim()) {
-      setResults(null);
-      return;
-    }
-    const res = await searchWorkspace(id, query);
-    setResults(res.ok ? res.data : []);
-  };
-
   const confirmDeleteWorkspace = async () => {
     if (!workspace || confirmDeleteName !== workspace.name) return;
     setBusy(true);
@@ -221,34 +221,8 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
         <p className="mt-1 text-sm capitalize text-white/60">Your role: {workspace.role}</p>
       </div>
 
-      <div>
-        <div className="flex gap-2">
-          <Input
-            placeholder="Search meetings, notes, decisions, tasks..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && search()}
-            className="border border-gray-900/80 bg-dark-3/80 focus-visible:ring-0 focus-visible:ring-offset-0"
-          />
-          <Button variant="quiet" onClick={search}>
-            <Search size={16} /> Search
-          </Button>
-        </div>
-        {results !== null && (
-          <div className="mt-3 flex flex-col gap-2">
-            {results.length === 0 && <p className="text-sm text-white/60">No results.</p>}
-            {results.map((r) => (
-              <Link
-                key={`${r.kind}-${r.id}`}
-                href={r.meetingId ? `/workspaces/${id}/meetings/${r.meetingId}` : "#"}
-                className="flex items-center gap-2 rounded-lg border border-gray-900/80 px-4 py-2.5 text-sm hover:bg-dark-3/30"
-              >
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-white/60">{r.kind}</span>
-                {r.title}
-              </Link>
-            ))}
-          </div>
-        )}
+      <div className="max-w-xl">
+        <WorkspaceSearch workspaceId={id} />
       </div>
 
       <div>
@@ -258,15 +232,16 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
         <div className="flex flex-col gap-2">
           {activity.length === 0 && <p className="text-sm text-white/60">Nothing yet -- start a meeting below.</p>}
           {activity.map((item) => {
-            const meetingId = item.kind === "meeting" ? item.id : item.meetingId;
+            const meetingId = item.kind === "meeting" ? item.id : item.kind === "member" ? null : item.meetingId;
             const content = (
               <>
                 {item.kind === "meeting" && <Video size={14} className="shrink-0" />}
                 {item.kind === "task" && <CheckSquare size={14} className="shrink-0" />}
                 {(item.kind === "note" || item.kind === "decision") && <MessageSquare size={14} className="shrink-0" />}
+                {item.kind === "member" && <Users size={14} className="shrink-0" />}
                 <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-white/60">{item.kind}</span>
                 <span className="truncate">{item.title}</span>
-                <span className="ml-auto shrink-0 text-xs text-white/50">{new Date(item.at).toLocaleDateString()}</span>
+                <span className="ml-auto shrink-0 text-xs text-white/50">{new Date(item.at).toLocaleString()}</span>
               </>
             );
             const rowClass = "flex items-center gap-2 rounded-lg border border-gray-900/80 px-4 py-2.5 text-sm hover:bg-dark-3/30";
@@ -275,7 +250,7 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
                 {content}
               </Link>
             ) : (
-              <div key={`${item.kind}-${item.id}`} className={rowClass}>
+              <div key={`${item.kind}-${item.id}`} className={rowClass.replace(" hover:bg-dark-3/30", "")}>
                 {content}
               </div>
             );
@@ -311,21 +286,31 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
 
         {meetings.length > 0 && (
           <div className="mt-4 flex flex-col gap-2">
-            {meetings.map((m) => (
-              <Link
-                key={m.id}
-                href={`/workspaces/${id}/meetings/${m.id}`}
-                className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-3 hover:bg-dark-3/30"
-              >
-                <div className="flex items-center gap-2">
-                  {m.endedAt ? <CalendarClock size={16} /> : <Video size={16} />}
-                  <span className="font-semibold">{m.title}</span>
-                </div>
-                <span className="text-xs text-white/60">
-                  {m.scheduledAt ? new Date(m.scheduledAt).toLocaleString() : m.endedAt ? "Ended" : "Not started"}
-                </span>
-              </Link>
-            ))}
+            {meetings.map((m) => {
+              const status = deriveMeetingStatus(m);
+              return (
+                <Link
+                  key={m.id}
+                  href={`/workspaces/${id}/meetings/${m.id}`}
+                  className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-3 hover:bg-dark-3/30"
+                >
+                  <div className="flex items-center gap-2">
+                    {status === "ended" || status === "cancelled" ? <CalendarClock size={16} /> : <Video size={16} />}
+                    <span className="font-semibold">{m.title}</span>
+                  </div>
+                  <span className="flex items-center gap-2 text-xs text-white/60">
+                    {m.scheduledAt && status === "scheduled" && new Date(m.scheduledAt).toLocaleString()}
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${
+                        status === "cancelled" ? "bg-white/5 text-white/40" : status === "live" ? "bg-live/20 text-live" : "bg-white/10 text-white/60"
+                      }`}
+                    >
+                      {meetingStatusLabel(status)}
+                    </span>
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>
@@ -359,7 +344,12 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
                   <span className="text-xs capitalize text-white/60">{m.role}</span>
                 )}
                 {canManage && m.role !== "owner" && (
-                  <Button variant="quiet" size="sm" onClick={() => remove(m.userId)} aria-label={`Remove ${m.name}`}>
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    onClick={() => setPendingRemoval({ userId: m.userId, name: m.name })}
+                    aria-label={`Remove ${m.name}`}
+                  >
                     <UserMinus size={16} />
                   </Button>
                 )}
@@ -431,10 +421,8 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
           <div className="flex flex-col gap-1.5">
             {auditRows.map((a) => (
               <div key={a.id} className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-2 text-xs">
-                <span>
-                  {a.action} <span className="text-white/50">({a.targetType})</span>
-                </span>
-                <span className="text-white/50">{new Date(a.createdAt).toLocaleString()}</span>
+                <span>{a.summary}</span>
+                <span className="shrink-0 pl-4 text-white/50">{new Date(a.createdAt).toLocaleString()}</span>
               </div>
             ))}
           </div>
@@ -484,6 +472,28 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
             </Button>
             <Button variant="accent" onClick={confirmRoleChange} disabled={busy}>
               Confirm
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pendingRemoval !== null} onOpenChange={(next) => !next && !removing && setPendingRemoval(null)}>
+        <DialogContent className="flex w-full max-w-md flex-col gap-4 border-none bg-dark-3/80 px-10 py-10 text-white">
+          <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+            <UserMinus size={18} className="text-live" /> Remove member
+          </DialogTitle>
+          {pendingRemoval && (
+            <p className="text-sm text-white/70">
+              Remove <span className="font-semibold text-white">{pendingRemoval.name}</span> from this workspace? They will immediately
+              lose access to its meetings, notes, tasks and recordings.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="quiet" onClick={() => setPendingRemoval(null)} disabled={removing}>
+              Cancel
+            </Button>
+            <Button variant="quiet" className="text-live hover:text-live" onClick={confirmRemoveMember} disabled={removing}>
+              {removing ? "Removing…" : "Remove"}
             </Button>
           </div>
         </DialogContent>
