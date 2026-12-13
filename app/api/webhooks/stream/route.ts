@@ -50,12 +50,48 @@ export async function POST(req: NextRequest) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function callIdFromEvent(event: Record<string, any>): string | undefined {
+  // call_cid is present on every call/session event Stream sends (it's the
+  // field the generated event types -- CallEndedEvent, CallSessionEndedEvent,
+  // etc. -- all guarantee); a nested event.call?.id is not guaranteed by
+  // every event shape, so call_cid is the reliable thing to key off, same as
+  // every other handler in this file already does.
+  if (typeof event.call_cid === "string") return callIdFromCid(event.call_cid);
+  return event.call?.id as string | undefined;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function handleEvent(event: Record<string, any>) {
   switch (event.type) {
-    case "call.ended": {
-      const callId = event.call?.id as string | undefined;
+    // Fires when the first participant actually joins the call's session --
+    // the one place startedAt is ever set. Without this, a meeting can never
+    // be "live": deriveMeetingStatus only returns "live" when startedAt is
+    // set, and nothing else in the app ever wrote to that column.
+    case "call.session_started": {
+      const callId = callIdFromEvent(event);
       if (!callId) return;
-      await db.update(meetings).set({ endedAt: new Date() }).where(eq(meetings.id, callId));
+      await db
+        .update(meetings)
+        .set({ startedAt: new Date() })
+        .where(and(eq(meetings.id, callId), isNull(meetings.startedAt)));
+      return;
+    }
+
+    // Two distinct Stream events can both mean "this call is over": call.ended
+    // (the host explicitly ended it -- call.endCall() client-side) and
+    // call.session_ended (the session concluded, e.g. everyone left).
+    // Handling both, each idempotent via isNull(endedAt), means the meeting
+    // still ends up Ended regardless of which one actually fires for a given
+    // call configuration, without either one overwriting an already-recorded
+    // endedAt from the other.
+    case "call.ended":
+    case "call.session_ended": {
+      const callId = callIdFromEvent(event);
+      if (!callId) return;
+      await db
+        .update(meetings)
+        .set({ endedAt: new Date() })
+        .where(and(eq(meetings.id, callId), isNull(meetings.endedAt)));
       return;
     }
 
