@@ -1,6 +1,6 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { createNotificationOnce } from "@/actions/notifications.actions";
 import { db } from "@/lib/db";
@@ -95,40 +95,95 @@ async function handleEvent(event: Record<string, any>) {
       return;
     }
 
+    // Recording has actually begun -- the one place a user-visible
+    // "processing" state can honestly come from. egress_id is a different
+    // id namespace than recording_ready's session_id (see the comment
+    // below), so this row is a placeholder keyed by egress_id until ready
+    // or failed promotes or replaces it.
+    case "call.recording_started": {
+      const callId = callIdFromCid(event.call_cid as string);
+      const egressId = event.egress_id as string | undefined;
+      if (!egressId) return;
+      await db
+        .insert(recordings)
+        .values({ meetingId: callId, streamRecordingId: egressId, status: "processing" })
+        .onConflictDoNothing();
+      return;
+    }
+
+    case "call.recording_failed": {
+      const callId = callIdFromCid(event.call_cid as string);
+      const egressId = event.egress_id as string | undefined;
+      if (!egressId) return;
+      const updated = await db
+        .update(recordings)
+        .set({ status: "failed" })
+        .where(and(eq(recordings.streamRecordingId, egressId), eq(recordings.status, "processing")))
+        .returning({ id: recordings.id });
+      if (updated.length === 0) {
+        // No matching "started" row (it may have been missed or delayed) --
+        // still record the failure so the UI has something honest to show,
+        // rather than silently losing it.
+        await db.insert(recordings).values({ meetingId: callId, streamRecordingId: egressId, status: "failed" }).onConflictDoNothing();
+      }
+      return;
+    }
+
     case "call.recording_ready": {
       const callId = callIdFromCid(event.call_cid as string);
+      // session_id, not egress_id -- matches the REST API's CallRecording
+      // shape, which the reconciliation action (meeting-detail.actions.ts)
+      // also keys by, so the two paths never create duplicate rows for the
+      // same recording. It is NOT the same id recording_started reports
+      // (that's egress_id), which is why promoting the placeholder row below
+      // is a separate step rather than one onConflict target.
       const streamRecordingId = event.call_recording?.session_id as string;
       const url = event.call_recording?.url ?? null;
 
-      const [existing] = await db
-        .select({ status: recordings.status })
+      const [existingBySessionId] = await db
+        .select({ id: recordings.id, status: recordings.status })
         .from(recordings)
         .where(eq(recordings.streamRecordingId, streamRecordingId));
 
-      await db
-        .insert(recordings)
-        .values({
-          meetingId: callId,
-          // session_id, not egress_id -- matches the REST API's CallRecording
-          // shape, which the reconciliation action (meeting-detail.actions.ts)
-          // also keys by, so the two paths never create duplicate rows for
-          // the same recording.
-          streamRecordingId,
-          url,
-          status: "ready",
-          readyAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: recordings.streamRecordingId,
-          set: { url, status: "ready", readyAt: new Date() },
-        });
+      let alreadyNotified = existingBySessionId?.status === "ready";
+
+      if (existingBySessionId) {
+        await db
+          .update(recordings)
+          .set({ url, status: "ready", readyAt: new Date() })
+          .where(eq(recordings.id, existingBySessionId.id));
+      } else {
+        // Promote the most recent still-processing placeholder for this
+        // meeting (from recording_started) instead of leaving it stuck at
+        // "processing" forever alongside a second, separate "ready" row.
+        const [placeholder] = await db
+          .select({ id: recordings.id })
+          .from(recordings)
+          .where(and(eq(recordings.meetingId, callId), eq(recordings.status, "processing")))
+          .orderBy(desc(recordings.createdAt))
+          .limit(1);
+
+        if (placeholder) {
+          await db
+            .update(recordings)
+            .set({ streamRecordingId, url, status: "ready", readyAt: new Date() })
+            .where(eq(recordings.id, placeholder.id));
+        } else {
+          // recording_started was never received (missed/delayed) -- fall
+          // back to inserting fresh, same as before.
+          await db
+            .insert(recordings)
+            .values({ meetingId: callId, streamRecordingId, url, status: "ready", readyAt: new Date() })
+            .onConflictDoUpdate({ target: recordings.streamRecordingId, set: { url, status: "ready", readyAt: new Date() } });
+        }
+      }
 
       // Only notify the first time this specific recording turns ready --
       // the webhook's own X-Webhook-Id dedupe (above) already covers an
       // identical retried delivery, but this also covers the on-demand
       // reconciliation button (meeting-detail.actions.ts) racing ahead of a
       // delayed webhook for the same recording.
-      if (existing?.status !== "ready") {
+      if (!alreadyNotified) {
         await notifyRecordingReady(callId, streamRecordingId);
       }
       return;

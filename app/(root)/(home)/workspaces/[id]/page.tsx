@@ -27,11 +27,19 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import WorkspaceSearch from "@/components/WorkspaceSearch";
 import { useToast } from "@/hooks/use-toast";
-import { deriveMeetingStatus, meetingStatusLabel } from "@/lib/meeting-status";
+import { deriveMeetingStatus, meetingStatusLabel, sortMeetingsForDisplay } from "@/lib/meeting-status";
 
 type Member = { userId: string; name: string; email: string; role: string };
 type Invitation = { id: string; email: string; role: string; expiresAt: Date };
-type WorkspaceMeeting = { id: string; title: string; scheduledAt: Date | null; startedAt: Date | null; endedAt: Date | null; cancelledAt: Date | null };
+type WorkspaceMeeting = {
+  id: string;
+  title: string;
+  createdAt: Date;
+  scheduledAt: Date | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  cancelledAt: Date | null;
+};
 type AuditRow = { id: string; summary: string; createdAt: Date };
 
 export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -284,9 +292,19 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
           </Button>
         </div>
 
-        {meetings.length > 0 && (
-          <div className="mt-4 flex flex-col gap-2">
-            {meetings.map((m) => {
+        {meetings.length > 0 &&
+          (() => {
+            const sorted = sortMeetingsForDisplay(meetings);
+            const upcoming = sorted.filter((m) => {
+              const s = deriveMeetingStatus(m);
+              return s === "live" || s === "scheduled";
+            });
+            const previous = sorted.filter((m) => {
+              const s = deriveMeetingStatus(m);
+              return s === "ended" || s === "cancelled";
+            });
+
+            const row = (m: WorkspaceMeeting) => {
               const status = deriveMeetingStatus(m);
               return (
                 <Link
@@ -310,9 +328,25 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
                   </span>
                 </Link>
               );
-            })}
-          </div>
-        )}
+            };
+
+            return (
+              <div className="mt-4 flex flex-col gap-5">
+                {upcoming.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/40">Upcoming</p>
+                    <div className="flex flex-col gap-2">{upcoming.map(row)}</div>
+                  </div>
+                )}
+                {previous.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/40">Previous</p>
+                    <div className="flex flex-col gap-2">{previous.map(row)}</div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
       </div>
 
       <div>

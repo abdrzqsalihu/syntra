@@ -722,7 +722,9 @@ export async function getWorkspaceActivity(workspaceId: string): Promise<ActionR
 }
 
 export async function listWorkspaceMeetings(workspaceId: string): Promise<
-  ActionResult<{ id: string; title: string; scheduledAt: Date | null; startedAt: Date | null; endedAt: Date | null; cancelledAt: Date | null }[]>
+  ActionResult<
+    { id: string; title: string; createdAt: Date; scheduledAt: Date | null; startedAt: Date | null; endedAt: Date | null; cancelledAt: Date | null }[]
+  >
 > {
   try {
     const user = await requireUser();
@@ -733,6 +735,7 @@ export async function listWorkspaceMeetings(workspaceId: string): Promise<
       .select({
         id: meetings.id,
         title: meetings.title,
+        createdAt: meetings.createdAt,
         scheduledAt: meetings.scheduledAt,
         startedAt: meetings.startedAt,
         endedAt: meetings.endedAt,

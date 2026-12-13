@@ -207,15 +207,19 @@ export default function MeetingDetailPage({
           </div>
           {meeting.recordings.length === 0 ? (
             <p className="text-sm text-white/60">
-              {status === "cancelled" ? "This meeting was cancelled before it took place." : "No recording yet -- a webhook can take a minute, or it may have been missed."}
+              {status === "cancelled" ? "This meeting was cancelled before it took place." : "No recording was made for this meeting."}
             </p>
           ) : (
             <div className="flex flex-col gap-2">
               {meeting.recordings.map((r) => (
                 <div key={r.id} className="flex items-center justify-between rounded-lg border border-gray-900/80 px-4 py-3">
-                  <span className="text-sm capitalize">{r.status}</span>
-                  {r.url && (
-                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm text-dark-2">
+                  <span className="text-sm text-white/80">
+                    {r.status === "processing" && "Preparing your recording — this usually takes a minute."}
+                    {r.status === "ready" && "Recording ready"}
+                    {r.status === "failed" && "We couldn't process this recording."}
+                  </span>
+                  {r.status === "ready" && r.url && (
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm font-semibold text-dark-2">
                       <PlayCircle size={16} /> Play
                     </a>
                   )}
@@ -231,7 +235,7 @@ export default function MeetingDetailPage({
           <Users size={14} /> Participants
         </h2>
         {meeting.participants.length === 0 ? (
-          <p className="text-sm text-white/60">No participant activity recorded yet.</p>
+          <p className="text-sm text-white/60">{status === "scheduled" ? "No one has joined yet." : "No one joined this meeting."}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {meeting.participants.map((p, i) => (

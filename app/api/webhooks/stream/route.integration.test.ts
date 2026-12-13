@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/lib/db";
-import { meetingParticipants, meetings, users } from "@/lib/db/schema";
+import { meetingParticipants, meetings, notifications, recordings, users } from "@/lib/db/schema";
 
 /**
  * Regression coverage for the "instant meeting stuck showing Scheduled
@@ -26,6 +26,7 @@ const { POST } = await import("./route");
 const run = `webhook-${Date.now()}`;
 const userId = `${run}-user`;
 const meetingId = `${run}-meeting`;
+const recordingMeetingId = `${run}-recording-meeting`;
 const secret = process.env.STREAM_SECRET_KEY!;
 
 function post(body: Record<string, unknown>, webhookId: string) {
@@ -42,13 +43,19 @@ function post(body: Record<string, unknown>, webhookId: string) {
 }
 
 beforeAll(async () => {
+  vi.stubEnv("RESEND_API_KEY", ""); // recording_ready notifies + attempts email -- never a real send in tests
   await db.insert(users).values({ id: userId, name: "Webhook Test User", email: `${userId}@example.test` });
   await db.insert(meetings).values({ id: meetingId, title: "Webhook test meeting", createdBy: userId });
+  await db.insert(meetings).values({ id: recordingMeetingId, title: "Recording lifecycle test meeting", createdBy: userId });
 }, 30000);
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
+  await db.delete(notifications).where(eq(notifications.userId, userId));
   await db.delete(meetingParticipants).where(eq(meetingParticipants.meetingId, meetingId));
+  await db.delete(recordings).where(eq(recordings.meetingId, recordingMeetingId));
   await db.delete(meetings).where(eq(meetings.id, meetingId));
+  await db.delete(meetings).where(eq(meetings.id, recordingMeetingId));
   await db.delete(users).where(eq(users.id, userId));
 }, 30000);
 
@@ -120,5 +127,67 @@ describe("Stream webhook: the instant-meeting lifecycle (session_started -> ende
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const res = await POST(req as any);
     expect(res.status).toBe(401);
+  });
+});
+
+describe("Stream webhook: recording lifecycle (started -> ready / started -> failed)", () => {
+  it("call.recording_started creates a 'processing' row -- a real signal, not an assumption", async () => {
+    const res = await post(
+      { type: "call.recording_started", call_cid: `default:${recordingMeetingId}`, egress_id: `${run}-egress-1` },
+      `${run}-rec-started-1`
+    );
+    expect(res.status).toBe(200);
+
+    const rows = await db.select().from(recordings).where(eq(recordings.meetingId, recordingMeetingId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe("processing");
+  });
+
+  it("call.recording_ready promotes the processing placeholder to ready, by meeting -- not a second row", async () => {
+    const res = await post(
+      {
+        type: "call.recording_ready",
+        call_cid: `default:${recordingMeetingId}`,
+        call_recording: { session_id: `${run}-session-1`, url: "https://example.test/recording.mp4" },
+      },
+      `${run}-rec-ready-1`
+    );
+    expect(res.status).toBe(200);
+
+    const rows = await db.select().from(recordings).where(eq(recordings.meetingId, recordingMeetingId));
+    expect(rows).toHaveLength(1); // promoted in place, not a duplicate
+    expect(rows[0]?.status).toBe("ready");
+    expect(rows[0]?.streamRecordingId).toBe(`${run}-session-1`);
+    expect(rows[0]?.url).toBe("https://example.test/recording.mp4");
+  });
+
+  it("a recording_started with no matching ready event ever (missed/delayed) just stays processing -- never silently becomes 'no recording'", async () => {
+    const soloMeetingId = `${run}-solo-recording-meeting`;
+    await db.insert(meetings).values({ id: soloMeetingId, title: "Solo recording meeting", createdBy: userId });
+    try {
+      await post({ type: "call.recording_started", call_cid: `default:${soloMeetingId}`, egress_id: `${run}-egress-solo` }, `${run}-rec-started-solo`);
+      const rows = await db.select().from(recordings).where(eq(recordings.meetingId, soloMeetingId));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe("processing");
+    } finally {
+      await db.delete(recordings).where(eq(recordings.meetingId, soloMeetingId));
+      await db.delete(meetings).where(eq(meetings.id, soloMeetingId));
+    }
+  });
+
+  it("call.recording_failed marks a processing recording as failed, honestly, instead of leaving it stuck or silently dropped", async () => {
+    const failMeetingId = `${run}-fail-recording-meeting`;
+    await db.insert(meetings).values({ id: failMeetingId, title: "Failing recording meeting", createdBy: userId });
+    try {
+      await post({ type: "call.recording_started", call_cid: `default:${failMeetingId}`, egress_id: `${run}-egress-fail` }, `${run}-rec-started-fail`);
+      await post({ type: "call.recording_failed", call_cid: `default:${failMeetingId}`, egress_id: `${run}-egress-fail` }, `${run}-rec-failed-1`);
+
+      const rows = await db.select().from(recordings).where(eq(recordings.meetingId, failMeetingId));
+      expect(rows).toHaveLength(1); // the started placeholder, updated in place
+      expect(rows[0]?.status).toBe("failed");
+    } finally {
+      await db.delete(recordings).where(eq(recordings.meetingId, failMeetingId));
+      await db.delete(meetings).where(eq(meetings.id, failMeetingId));
+    }
   });
 });

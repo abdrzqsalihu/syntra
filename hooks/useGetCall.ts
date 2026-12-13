@@ -46,13 +46,17 @@ export const useGetCalls = () => {
 
   const now = new Date();
 
+  // The base query is sorted starts_at descending -- right for "ended" (most
+  // recently relevant first), but filtering to it unchanged leaves upcoming
+  // calls in that same descending order, showing the furthest-away meeting
+  // first. Upcoming needs its own ascending sort: soonest first.
   const endedCalls = calls?.filter(({ state: { startsAt, endedAt } }: Call) => {
     return (startsAt && new Date(startsAt) < now) || !!endedAt;
   });
 
-  const upcomingCalls = calls?.filter(({ state: { startsAt } }: Call) => {
-    return startsAt && new Date(startsAt) > now;
-  });
+  const upcomingCalls = calls
+    ?.filter(({ state: { startsAt } }: Call) => startsAt && new Date(startsAt) > now)
+    .sort((a, b) => new Date(a.state.startsAt!).getTime() - new Date(b.state.startsAt!).getTime());
 
   return { endedCalls, upcomingCalls, callRecordings: calls, isLoading };
 };
