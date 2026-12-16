@@ -1,10 +1,11 @@
 import { Fraunces, Instrument_Serif } from "next/font/google";
 import SiteFooter from "@/components/marketing/SiteFooter";
 import SiteHeader from "@/components/marketing/SiteHeader";
+import SmoothScroll from "@/components/SmoothScroll";
 
-// Marketing-only type. Product UI stays on Nunito.
+// Marketing-only type on top of the product's Instrument Sans.
 // Instrument Serif: condensed, high-contrast headline voice (hero, section titles, closing).
-// Fraunces: softer editorial voice (statement, step and row titles); its rounded terminals echo Nunito.
+// Fraunces: softer editorial voice (statement, step and row titles).
 const headline = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
@@ -29,6 +30,8 @@ export default function MarketingLayout({
       <SiteHeader />
       <main>{children}</main>
       <SiteFooter />
+      {/* Smooth scrolling is a marketing-site device; product screens keep native scrolling. */}
+      <SmoothScroll />
     </div>
   );
 }

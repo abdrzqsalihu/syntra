@@ -1,28 +1,39 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-import { Nunito } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
-import "react-datepicker/dist/react-datepicker.css";
 import ServiceWorker from "@/components/ServiceWorker";
-import SmoothScroll from "@/components/SmoothScroll";
 import { Analytics } from "@vercel/analytics/next";
 
-const nunito = Nunito({ subsets: ["latin"], variable: "--font-nunito" });
+// Syntra type: Manrope for everything people read and click -- geometric,
+// open apertures, crisp at 12-14px, confident at 28px. JetBrains Mono only
+// for small technical accents (times, durations, links, codes).
+const sans = Manrope({ subsets: ["latin"], variable: "--font-sans" });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 // Lets the call UI use the full screen and respect device safe areas.
-export const viewport: Viewport = { viewportFit: "cover" };
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#171B19" },
+    { media: "(prefers-color-scheme: dark)", color: "#171B19" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: { default: "Syntra", template: "%s · Syntra" },
-  description:
-    "Manage, join, schedule meetings, and access past recordings, all in one app.",
+  description: "Meet, record, and keep what every meeting decided, in one place.",
   icons: {
     icon: "/logo.png",
   },
 };
+
+// Dark is the default; a saved Light or System choice is applied before first paint.
+const themeScript = `try{var t=localStorage.getItem("syntra-theme");if(t==="light"||t==="system")document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -37,28 +48,22 @@ export default function RootLayout({
           logoImageUrl: "/logo-2.png",
           socialButtonsVariant: "iconButton",
         },
-        variables: {
-          colorText: "#fff",
-          colorPrimary: "#CB3CFF",
-          colorBackground: "#000519",
-          // colorInputBackground: "#252A41",
-          // colorInputText: "#fff",
-        },
       }}
     >
-      <html lang="en">
+      <html lang="en" suppressHydrationWarning>
         <head>
+          <script dangerouslySetInnerHTML={{ __html: themeScript }} />
           <link rel="manifest" href="/manifest.json" />
-          <meta name="theme-color" content="#000000" />
           <link rel="icon" href="/favicon.ico" />
           <link rel="apple-touch-icon" href="/icon-192x192.png" />
         </head>
         <body
-          className={`${nunito.variable} font-sans antialiased bg-ink text-fg`}
+          className={`${sans.variable} ${mono.variable} bg-canvas font-sans text-content antialiased`}
           suppressHydrationWarning={true}
         >
-          {children}
-          <SmoothScroll />
+          <TooltipProvider delayDuration={350} skipDelayDuration={150}>
+            {children}
+          </TooltipProvider>
           <Analytics />
           <ServiceWorker />
           <Toaster />

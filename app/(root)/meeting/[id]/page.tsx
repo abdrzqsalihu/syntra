@@ -1,10 +1,11 @@
 "use client";
-import Loader from "@/components/Loader";
-import MeetingRoom from "@/components/MeetingRoom";
-import AccessGate, { type AccessApi } from "@/components/meeting/AccessGate";
-import MeetingSetup from "@/components/MeetingSetup";
-import { Button } from "@/components/ui/button";
-import { useGetCallById } from "@/hooks/useGetCallById";
+
+import { useUser } from "@clerk/nextjs";
+import { StreamCall, StreamTheme } from "@stream-io/video-react-sdk";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import React, { useEffect, useState } from "react";
+
 import {
   cancelGuestRequest,
   getGuestAccess,
@@ -12,49 +13,51 @@ import {
   guestStreamToken,
   startGuestRequest,
 } from "@/actions/guest.actions";
+import { DotMark } from "@/components/brand/DotMark";
+import Loader from "@/components/Loader";
+import AccessGate, { type AccessApi } from "@/components/meeting/AccessGate";
+import Lobby from "@/components/studio/Lobby";
+import Room from "@/components/studio/Room";
+import { StudioFrame, StudioHeader } from "@/components/studio/StudioChrome";
+import { Button } from "@/components/ui/button";
+import { useGetCallById } from "@/hooks/useGetCallById";
 import StreamVideoProvider, { type StreamIdentity } from "@/providers/StreamClientProvider";
-import { useUser } from "@clerk/nextjs";
-import { StreamCall, StreamTheme } from "@stream-io/video-react-sdk";
-import Link from "next/link";
-import React, { useEffect, useState } from "react";
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-const MeetingContent = ({ id }: { id: string }) => {
-  const [isSetupComplete, setIsSetupComplete] = useState(false);
+/** Lobby, then room -- both inside the call, on the studio surface. */
+const MeetingContent = ({ id, guest = false }: { id: string; guest?: boolean }) => {
+  const [inRoom, setInRoom] = useState(false);
   const { call, isCallLoading } = useGetCallById(id);
 
-  if (isCallLoading)
-    return (
-      <div className="flex h-dvh items-center justify-center bg-ink text-white">
-        <Loader />
-      </div>
-    );
+  if (isCallLoading) return <Loader fullscreen label="Finding the room" />;
 
   if (!call)
     return (
-      <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-ink px-6 text-center text-white">
-        <h1 className="text-2xl font-bold">Meeting not found</h1>
-        <p className="max-w-sm text-sm text-white/70">
-          This meeting link may be incorrect, or the meeting is no longer available.
-        </p>
-        <Button asChild variant="accent">
-          <Link href="/dashboard">Back to dashboard</Link>
-        </Button>
-      </main>
+      <StudioFrame>
+        <StudioHeader label="Meeting" homeHref={guest ? "/" : "/dashboard"} />
+        <main className="grid flex-1 place-items-center px-4 pb-16">
+          <div className="w-full max-w-[440px] rounded-[26px] bg-sheet p-8 text-center ring-1 ring-inset ring-hairline">
+            <DotMark size={34} className="mx-auto text-content-3" />
+            <h1 className="mt-5 text-[24px] font-bold tracking-head">Meeting not found</h1>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-content-2">The link may be mistyped, or the meeting is no longer available.</p>
+            <Button asChild size="lg" variant="soft" className="mt-6">
+              <Link href={guest ? "/" : "/dashboard"}>
+                <ArrowLeft /> Back to Syntra
+              </Link>
+            </Button>
+          </div>
+        </main>
+      </StudioFrame>
     );
 
   return (
-    <main className="h-dvh w-full bg-ink">
+    <main className="surface-studio h-dvh w-full bg-canvas">
       <StreamCall call={call}>
         <StreamTheme className="syntra-call h-full">
-          {!isSetupComplete ? (
-            <MeetingSetup setIsSetupComplete={setIsSetupComplete} />
-          ) : (
-            <MeetingRoom />
-          )}
+          {!inRoom ? <Lobby guest={guest} onJoined={() => setInRoom(true)} /> : <Room guest={guest} />}
         </StreamTheme>
       </StreamCall>
     </main>
@@ -79,35 +82,22 @@ function GuestMeetingContent({ id }: { id: string }) {
     getGuestIdentity(id).then((g) => setIdentity(g ? { id: g.id, name: g.name } : undefined));
   }, [id]);
 
-  if (!identity) {
-    return (
-      <div className="flex h-dvh items-center justify-center bg-ink">
-        <Loader />
-      </div>
-    );
-  }
+  if (!identity) return <Loader fullscreen />;
 
   return (
     <StreamVideoProvider identity={identity} tokenProvider={() => guestStreamToken(id)}>
-      <MeetingContent id={id} />
+      <MeetingContent id={id} guest />
     </StreamVideoProvider>
   );
 }
 
 const Meeting = ({ params }: PageProps) => {
-  // Unwrap the params Promise using React.use()
   const { id } = React.use(params);
   const { isSignedIn, isLoaded } = useUser();
 
-  if (!isLoaded) {
-    return (
-      <div className="flex h-dvh items-center justify-center bg-ink">
-        <Loader />
-      </div>
-    );
-  }
+  if (!isLoaded) return <Loader fullscreen />;
 
-  // Signed-in path: unchanged from before -- Clerk identity, Clerk-backed access checks.
+  // Signed-in path: Clerk identity, Clerk-backed access checks.
   if (isSignedIn) {
     return (
       <StreamVideoProvider>

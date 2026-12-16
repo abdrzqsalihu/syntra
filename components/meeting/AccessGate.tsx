@@ -1,19 +1,15 @@
 "use client";
 
-import { ArrowLeft, DoorClosed, Loader2, ShieldCheck, UserX } from "lucide-react";
-import Image from "next/image";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import {
-  cancelJoinRequest,
-  getMeetingAccess,
-  requestToJoin,
-} from "@/actions/meeting.actions";
+import { cancelJoinRequest, getMeetingAccess, requestToJoin } from "@/actions/meeting.actions";
+import { DotMark } from "@/components/brand/DotMark";
+import { StudioFrame, StudioHeader } from "@/components/studio/StudioChrome";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { MeetingAccess } from "@/lib/meetingAccess";
-import Loader from "../Loader";
+import { useEntrance } from "@/lib/motion";
 
 export type AccessApi = {
   get: (callId: string) => Promise<MeetingAccess>;
@@ -29,28 +25,58 @@ const serverApi: AccessApi = {
   cancel: cancelJoinRequest,
 };
 
-function Shell({ children }: { children: ReactNode }) {
+/**
+ * One composition for every state of the door: the headline on the left
+ * says where you stand, the right column holds the single thing you can do
+ * about it. States crossfade into each other rather than swapping screens.
+ */
+function Door({
+  stateKey,
+  label,
+  homeHref,
+  kicker,
+  title,
+  body,
+  mark,
+  children,
+}: {
+  stateKey: string;
+  label: string;
+  homeHref: string;
+  kicker: string;
+  title: ReactNode;
+  body: ReactNode;
+  mark?: ReactNode;
+  children?: ReactNode;
+}) {
+  const scope = useEntrance<HTMLDivElement>([stateKey]);
   return (
-    <div className="flex min-h-dvh flex-col bg-ink text-white">
-      <header className="flex items-center justify-between border-b border-gray-900/80 px-4 py-3 sm:px-8">
-        <Link href="/dashboard" aria-label="Syntra dashboard">
-          <Image src="/logo-2.png" width={100} height={32} alt="Syntra" className="h-auto w-24" priority />
-        </Link>
-      </header>
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md rounded-2xl border border-gray-900/80 bg-dark-3/80 p-6 text-center sm:p-8">
-          {children}
+    <StudioFrame>
+      <StudioHeader label={label} homeHref={homeHref} />
+      <main className="grid flex-1 place-items-center px-4 pb-16 pt-4">
+        <div ref={scope} key={stateKey} className="w-full max-w-[440px] rounded-[26px] bg-sheet p-7 text-center ring-1 ring-inset ring-hairline sm:p-8">
+          <div data-enter className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-tile text-content-2 ring-1 ring-inset ring-hairline">
+            {mark ?? <DotMark size={30} />}
+          </div>
+          <p data-enter className="mt-5 text-[12px] font-semibold text-signal">
+            {kicker}
+          </p>
+          <h1 data-enter className="mt-1.5 text-[24px] font-bold leading-tight tracking-head text-content">
+            {title}
+          </h1>
+          <p data-enter className="mx-auto mt-2 max-w-[22rem] text-[13.5px] leading-relaxed text-content-2">
+            {body}
+          </p>
+          {children && (
+            <div data-enter className="mt-7 flex flex-col">
+              {children}
+            </div>
+          )}
         </div>
       </main>
-    </div>
+    </StudioFrame>
   );
 }
-
-const Badge = ({ children }: { children: ReactNode }) => (
-  <span className="mx-auto flex size-14 items-center justify-center rounded-full border border-dark-2/30 bg-dark-2/15 text-dark-2">
-    {children}
-  </span>
-);
 
 /**
  * Only lets people who are the host or have been admitted through to the meeting.
@@ -99,21 +125,24 @@ export default function AccessGate({
     return () => clearInterval(t);
   }, [waiting, refresh]);
 
+  const homeWord = "Back to Syntra";
+
   if (!access) {
     if (failed)
       return (
-        <Shell>
-          <h1 className="text-xl font-bold">Could not check your access</h1>
-          <p className="mt-2 text-sm text-white/70">Check your connection and try again.</p>
-          <Button variant="accent" className="mt-6" onClick={refresh}>
+        <Door stateKey="failed" label="The door" homeHref={homeHref} kicker="Connection" title="Couldn't check your access" body="We couldn't check whether you can come in. Your connection may have dropped for a moment.">
+          <Button size="xl" className="w-full" onClick={refresh}>
             Try again
           </Button>
-        </Shell>
+        </Door>
       );
     return (
-      <div className="flex h-dvh items-center justify-center bg-ink">
-        <Loader />
-      </div>
+      <StudioFrame>
+        <StudioHeader label="The door" homeHref={homeHref} />
+        <div className="grid flex-1 place-items-center" role="status" aria-label="Checking access">
+          <DotMark size={40} animated className="text-content-2" />
+        </div>
+      </StudioFrame>
     );
   }
 
@@ -121,50 +150,65 @@ export default function AccessGate({
 
   if (access.status === "notfound")
     return (
-      <Shell>
-        <Badge>
-          <DoorClosed size={26} aria-hidden />
-        </Badge>
-        <h1 className="mt-5 text-xl font-bold">Meeting not found</h1>
-        <p className="mt-2 text-sm text-white/70">
-          This link may be incorrect, or the meeting is no longer available.
-        </p>
-        <Button asChild variant="accent" className="mt-6">
-          <Link href={homeHref}>Back to dashboard</Link>
+      <Door
+        stateKey="notfound"
+        label="The door"
+        homeHref={homeHref}
+        kicker="No such room"
+        title="Meeting not found"
+        body="The link may be mistyped, or the meeting has been taken down. Check with whoever sent it."
+        mark={<DotMark size={36} className="opacity-40" />}
+      >
+        <Button asChild size="xl" variant="secondary" className="w-full">
+          <Link href={homeHref}>
+            <ArrowLeft /> {homeWord}
+          </Link>
         </Button>
-      </Shell>
+      </Door>
     );
 
   if (access.status === "denied")
     return (
-      <Shell>
-        <Badge>
-          <UserX size={26} aria-hidden />
-        </Badge>
-        <h1 className="mt-5 text-xl font-bold">Request declined</h1>
-        <p className="mt-2 text-sm text-white/70">
-          {access.hostName} did not let you into &ldquo;{access.title}&rdquo;.
-        </p>
-        <Button asChild variant="accent" className="mt-6">
-          <Link href={homeHref}>Back to dashboard</Link>
+      <Door
+        stateKey="denied"
+        label={access.title}
+        homeHref={homeHref}
+        kicker="Request declined"
+        title="Request declined"
+        body={
+          <>
+            {access.hostName} didn&apos;t let you into <span className="text-content">{access.title}</span>. If you think that&apos;s a mistake, get in touch with them directly.
+          </>
+        }
+        mark={<DotMark size={36} className="opacity-40" />}
+      >
+        <Button asChild size="xl" variant="secondary" className="w-full">
+          <Link href={homeHref}>
+            <ArrowLeft /> {homeWord}
+          </Link>
         </Button>
-      </Shell>
+      </Door>
     );
 
   if (access.status === "pending")
     return (
-      <Shell>
-        <Badge>
-          <Loader2 size={26} className="animate-spin" aria-hidden />
-        </Badge>
-        <h1 className="mt-5 text-xl font-bold">Waiting to be let in</h1>
-        <p role="status" className="mt-2 text-sm text-white/70">
-          {access.hostName} has been notified. You will join &ldquo;{access.title}&rdquo; as soon as they
-          admit you. Keep this page open.
-        </p>
+      <Door
+        stateKey="pending"
+        label={access.title}
+        homeHref={homeHref}
+        kicker="Request sent"
+        title="Waiting to be let in"
+        mark={<DotMark size={36} animated />}
+        body={
+          <span role="status">
+            {access.hostName} has been told you&apos;re here. Keep this page open; you&apos;ll walk straight into <span className="text-content">{access.title}</span> the moment they let you in.
+          </span>
+        }
+      >
         <Button
-          variant="quiet"
-          className="mt-6"
+          size="xl"
+          variant="secondary"
+          className="w-full"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -176,56 +220,58 @@ export default function AccessGate({
             }
           }}
         >
-          Cancel request
+          {busy ? "Cancelling…" : "Cancel request"}
         </Button>
-      </Shell>
+      </Door>
     );
 
   // status: "none". Not yet admitted -- and, for a guest, not yet named either.
   const nameMissing = requiresName && name.trim().length === 0;
+  const knock = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (busy || nameMissing) return;
+    setBusy(true);
+    try {
+      setAccess(await api.request(callId, name));
+    } catch (err) {
+      console.error(err);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <Shell>
-      <Badge>
-        <ShieldCheck size={26} aria-hidden />
-      </Badge>
-      <h1 className="mt-5 text-xl font-bold">{access.title}</h1>
-      <p className="mt-2 text-sm text-white/70">
-        {access.hostName} needs to let you in before you can join this meeting.
-      </p>
-      {requiresName && (
-        <Input
-          autoFocus
-          placeholder="Your name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="mt-4 border border-gray-900/80 bg-dark-3/80 text-center focus-visible:ring-0 focus-visible:ring-offset-0"
-          maxLength={60}
-        />
-      )}
-      <Button
-        variant="accent"
-        size="lg"
-        className="mt-6 w-full"
-        disabled={busy || nameMissing}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            setAccess(await api.request(callId, name));
-          } catch (e) {
-            console.error(e);
-            setFailed(true);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? <Loader2 className="animate-spin" aria-hidden /> : "Ask to join"}
-      </Button>
-      <Button asChild variant="ghost" size="sm" className="mt-3 text-white hover:bg-white/10 hover:text-white">
-        <Link href={homeHref}>
-          <ArrowLeft aria-hidden /> {homeHref === "/dashboard" ? "Back to dashboard" : "Back home"}
+    <Door
+      stateKey="none"
+      label="The door"
+      homeHref={homeHref}
+      kicker={`Hosted by ${access.hostName}`}
+      title={access.title}
+      body={`${access.hostName} lets people in one by one. Knock, and they'll see you're waiting.`}
+    >
+      <form onSubmit={knock} className="flex flex-col gap-3">
+        {requiresName && (
+          <label className="block">
+            <span className="mb-2 block text-[12px] font-semibold text-content-2">Your name</span>
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={60}
+              placeholder="Your name"
+              className="h-12 w-full rounded-2xl border border-hairline bg-sunken px-4 text-[15px] text-content outline-none transition-colors placeholder:text-content-3 focus:border-signal"
+            />
+          </label>
+        )}
+        <Button type="submit" size="xl" className="mt-3 w-full justify-between" disabled={busy || nameMissing}>
+          {busy ? "Sending request…" : "Ask to join"}
+          <ArrowRight />
+        </Button>
+        <Link href={homeHref} className="mt-2 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold text-content-3 hover:text-content">
+          <ArrowLeft className="h-3.5 w-3.5" /> {homeWord}
         </Link>
-      </Button>
-    </Shell>
+      </form>
+    </Door>
   );
 }

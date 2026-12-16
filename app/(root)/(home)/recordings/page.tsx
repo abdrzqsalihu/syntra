@@ -1,14 +1,11 @@
-import CallList from "@/components/CallList";
-import React from "react";
+import type { Metadata } from "next";
 
-const Recordings = () => {
-  return (
-    <section className="flex size-full flex-col gap-10 text-white">
-      <h1 className="text-xl md:text-3xl font-bold">Recordings</h1>
+import { listMyRecordings } from "@/actions/library.actions";
+import ContactSheet from "@/components/recordings/ContactSheet";
 
-      <CallList type="recordings" />
-    </section>
-  );
-};
+export const metadata: Metadata = { title: "Recordings" };
 
-export default Recordings;
+export default async function RecordingsPage() {
+  const res = await listMyRecordings();
+  return <ContactSheet recordings={res.ok ? res.data : []} failed={!res.ok} />;
+}

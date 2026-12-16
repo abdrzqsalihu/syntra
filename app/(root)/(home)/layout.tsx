@@ -1,32 +1,30 @@
-import Navbar from "@/components/Navbar";
-import Sidebar from "@/components/Sidebar";
-import StreamVideoProvider from "@/providers/StreamClientProvider";
 import { Metadata } from "next";
 import React, { ReactNode } from "react";
 
+import { listMyMeetings } from "@/actions/library.actions";
+import { listMyWorkspaces } from "@/actions/workspace.actions";
+import AppShell from "@/components/shell/AppShell";
+import ShellProvider from "@/components/shell/ShellProvider";
+import { deriveMeetingStatus } from "@/lib/meeting-status";
+
 export const metadata: Metadata = {
-  title: "Syntra",
-  description:
-    "Manage, join, schedule meetings, and access past recordings, all in one app.",
-  icons: {
-    icon: "/logo.png",
-  },
+  title: { default: "Syntra", template: "%s · Syntra" },
+  description: "Meet, record, and keep what every meeting decided, in one place.",
 };
 
-const RootLayout = ({ children }: { children: ReactNode }) => {
+// Product pages are all server actions; the Stream client is only created in
+// the room (meeting/[id]), so nothing here waits on a video connection.
+export default async function HomeLayout({ children }: { children: ReactNode }) {
+  const [workspaces, meetings] = await Promise.all([listMyWorkspaces(), listMyMeetings()]);
+  const rows = meetings.ok ? meetings.data : [];
+  const stats = {
+    upcoming: rows.filter((m) => deriveMeetingStatus(m) === "scheduled").length,
+    live: rows.filter((m) => deriveMeetingStatus(m) === "live").length,
+    recordings: rows.reduce((n, m) => n + m.recordingCount, 0),
+  };
   return (
-    <StreamVideoProvider>
-      <main className="relative">
-        <Navbar />
-        <div className="flex">
-          <Sidebar />
-          <section className="flex min-h-screen flex-1 flex-col px-6 pb-6 pt-28 max-md:pb-14 sm:px-14">
-            <div className="w-full">{children}</div>
-          </section>
-        </div>
-      </main>
-    </StreamVideoProvider>
+    <ShellProvider initialWorkspaces={workspaces.ok ? workspaces.data : []} stats={stats}>
+      <AppShell>{children}</AppShell>
+    </ShellProvider>
   );
-};
-
-export default RootLayout;
+}

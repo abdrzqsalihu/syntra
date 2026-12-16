@@ -4,39 +4,44 @@ import type { ComponentProps } from "react";
 type Appearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 
 /**
- * Clerk styling for the sign-in and sign-up cards, matched to the landing page:
- * plum surfaces, violet accent, pill buttons and the Instrument Serif headline.
+ * Clerk styling for sign-in and sign-up. The auth pages sit on the studio
+ * surface (the same dark room as the meeting), so the card is a sheet of
+ * that surface: hairline edge, bold title, emerald only on the one button.
  * Utilities carry `!` because Clerk injects its own styles after ours.
  */
 export const authAppearance: Appearance = {
   variables: {
-    colorPrimary: "#CB3CFF",
-    colorBackground: "#14061D",
-    colorText: "#ffffff",
-    colorTextSecondary: "rgba(255,255,255,0.65)",
-    colorInputBackground: "#0A0212",
-    colorInputText: "#ffffff",
-    colorNeutral: "#ffffff",
-    borderRadius: "0.75rem",
-    fontFamily: "var(--font-nunito), system-ui, sans-serif",
+    colorPrimary: "#16A878",
+    colorBackground: "#1F2723",
+    colorText: "#EDF2EF",
+    colorTextSecondary: "rgba(237,242,239,0.64)",
+    colorInputBackground: "#141816",
+    colorInputText: "#EDF2EF",
+    colorNeutral: "#EDF2EF",
+    colorDanger: "#E45C59",
+    borderRadius: "0.875rem",
+    fontFamily: "var(--font-sans), system-ui, sans-serif",
+    fontSize: "0.9rem",
   },
   elements: {
-    cardBox: "!shadow-none",
-    card: "!border !border-white/10 !bg-plum-900 !shadow-2xl",
-    headerTitle: "!font-headline !text-[2rem] !font-normal !tracking-tight",
-    headerSubtitle: "!text-white/60",
-    formButtonPrimary:
-      "!rounded-full !bg-accent !font-bold !normal-case !shadow-none hover:!bg-white hover:!text-plum-950",
-    formFieldLabel: "!font-bold !text-white/80",
-    formFieldInput: "!border-white/10 !bg-plum-950 focus:!border-accent",
-    socialButtonsIconButton: "!border-white/10 !bg-white/[0.04] hover:!bg-white/10",
-    socialButtonsBlockButton: "!border-white/10 !bg-white/[0.04] hover:!bg-white/10",
-    dividerLine: "!bg-white/10",
-    dividerText: "!text-white/50",
-    footer: "!bg-plum-800/60",
-    footerActionText: "!text-white/60",
-    footerActionLink: "!font-bold !text-accent hover:!text-white",
-    identityPreviewEditButton: "!text-accent",
-    formResendCodeLink: "!text-accent",
+    rootBox: "!w-full",
+    cardBox: "!w-full !max-w-[420px] !shadow-none !rounded-[26px] !border !border-hairline",
+    card: "!bg-sheet !shadow-none !px-8 !py-9",
+    logoBox: "!hidden",
+    headerTitle: "!text-[1.5rem] !font-bold !tracking-[-0.02em]",
+    headerSubtitle: "!text-content-2",
+    formButtonPrimary: "!h-11 !rounded-full !bg-signal !text-[14px] !font-semibold !normal-case !text-signal-on !shadow-none hover:!bg-signal/90",
+    formFieldLabel: "!text-[12px] !font-semibold !text-content-2",
+    formFieldInput: "!h-11 !rounded-xl !border-hairline !bg-sunken !text-[15px] focus:!border-signal",
+    socialButtonsIconButton: "!h-11 !rounded-xl !border-hairline-strong !bg-transparent hover:!bg-white/[0.06]",
+    socialButtonsBlockButton: "!h-11 !rounded-xl !border-hairline-strong !bg-transparent hover:!bg-white/[0.06]",
+    dividerLine: "!bg-hairline",
+    dividerText: "!text-[12px] !text-content-3",
+    footer: "!bg-sunken !border-t !border-hairline",
+    footerActionText: "!text-content-3",
+    footerActionLink: "!font-medium !text-content !underline !decoration-hairline-strong !underline-offset-4 hover:!decoration-content",
+    identityPreviewEditButton: "!text-signal",
+    formResendCodeLink: "!text-signal",
+    otpCodeFieldInput: "!border-hairline-strong !bg-sunken",
   },
 };

@@ -20,7 +20,9 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/accept-invite(.*)",
   "/manifest.json",
-  "/meeting(.*)",
+  // Exactly the room (/meeting/<id>) -- not /meetings, the signed-in ledger and records.
+  "/meeting",
+  "/meeting/(.*)",
   "/api/webhooks(.*)",
   "/api/cron(.*)",
   "/api/health",

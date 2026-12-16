@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { guests, meetingParticipants, recordings, users } from "@/lib/db/schema";
+import { guests, meetingParticipants, recordings, users, workspaces } from "@/lib/db/schema";
 import { MeetingAccessError, requireMeetingContext, type MeetingRole } from "@/lib/meeting-continuity-access";
 import { streamClient } from "@/lib/meetingAccess";
 
@@ -25,9 +25,11 @@ export type MeetingDetail = {
   endedAt: Date | null;
   cancelledAt: Date | null;
   workspaceId: string | null;
+  workspaceName: string | null;
+  createdBy: string;
   role: MeetingRole;
-  participants: { name: string; role: string; joinedAt: Date }[];
-  recordings: { id: string; url: string | null; status: string }[];
+  participants: { name: string; role: string; joinedAt: Date; leftAt: Date | null; image: string | null; isGuest: boolean }[];
+  recordings: { id: string; url: string | null; status: string; durationS: number | null; createdAt: Date }[];
 };
 
 export async function getMeetingDetail(
@@ -40,9 +42,11 @@ export async function getMeetingDetail(
     const participantRows = await db
       .select({
         userName: users.name,
+        userImage: users.imageUrl,
         guestName: guests.name,
         role: meetingParticipants.role,
         joinedAt: meetingParticipants.joinedAt,
+        leftAt: meetingParticipants.leftAt,
       })
       .from(meetingParticipants)
       .leftJoin(users, eq(users.id, meetingParticipants.userId))
@@ -50,9 +54,19 @@ export async function getMeetingDetail(
       .where(eq(meetingParticipants.meetingId, meetingId));
 
     const recordingRows = await db
-      .select({ id: recordings.id, url: recordings.url, status: recordings.status })
+      .select({
+        id: recordings.id,
+        url: recordings.url,
+        status: recordings.status,
+        durationS: recordings.durationS,
+        createdAt: recordings.createdAt,
+      })
       .from(recordings)
       .where(eq(recordings.meetingId, meetingId));
+
+    const [workspace] = meeting.workspaceId
+      ? await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, meeting.workspaceId))
+      : [];
 
     return {
       ok: true,
@@ -65,11 +79,16 @@ export async function getMeetingDetail(
         endedAt: meeting.endedAt,
         cancelledAt: meeting.cancelledAt,
         workspaceId: meeting.workspaceId,
+        workspaceName: workspace?.name ?? null,
+        createdBy: meeting.createdBy,
         role,
         participants: participantRows.map((p) => ({
           name: p.userName ?? p.guestName ?? "Unknown",
           role: p.role,
           joinedAt: p.joinedAt,
+          leftAt: p.leftAt,
+          image: p.userImage ?? null,
+          isGuest: !p.userName && !!p.guestName,
         })),
         recordings: recordingRows,
       },

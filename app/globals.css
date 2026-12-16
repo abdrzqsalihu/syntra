@@ -2,15 +2,204 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Fraunces: soft, slightly wonky terminals echo Nunito's rounded forms */
+/* Fraunces (marketing only): soft, slightly wonky terminals */
 .font-display {
   font-variation-settings: "SOFT" 100, "WONK" 1;
 }
 
-/* ======== Scrollbars: thin, quiet, tinted with the Syntra violet ======== */
+/* ================= Syntra surface tokens =================
+   Graphite and forest, with one emerald accent. Depth comes only from
+   surface tone and borders -- there are no shadows anywhere.
+   canvas = the floor, sheet = panels, sunken = wells inside panels,
+   tile = raised controls, float = menus/popovers that sit above panels.
+   signal (emerald) acts and selects, mint marks quiet highlights,
+   gold marks decisions, danger (coral) means live, recording or destructive.
+   Space-separated RGB for alpha. */
 :root {
-  --scrollbar-thumb: rgb(203 60 255 / 0.35);
-  --scrollbar-thumb-hover: rgb(203 60 255 / 0.7);
+  color-scheme: dark;
+  --sy-canvas: 23 27 25;
+  --sy-sheet: 31 39 35;
+  --sy-sunken: 20 24 22;
+  --sy-tile: 40 50 45;
+  --sy-float: 37 47 42;
+  --sy-hairline: 46 56 51;
+  --sy-hairline-strong: 64 77 70;
+  --sy-content: 237 242 239;
+  --sy-content-2: 170 182 175;
+  --sy-content-3: 118 131 124;
+  --sy-signal: 22 168 120;
+  --sy-signal-soft: 24 61 48;
+  --sy-on-signal: 5 28 19;
+  --sy-mint: 167 220 194;
+  --sy-on-mint: 12 40 28;
+  --sy-gold: 213 166 83;
+  --sy-on-gold: 40 28 6;
+  --sy-danger: 228 92 89;
+  --sy-ok: 76 192 146;
+  --sy-warn: 226 146 72;
+  --scrollbar-thumb: rgb(237 242 239 / 0.14);
+  --scrollbar-thumb-hover: rgb(237 242 239 / 0.26);
+}
+
+/* Light: warm stone floor, near-white panels, deep forest accent, graphite-forest sidebar island. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --sy-canvas: 243 241 234;
+  --sy-sheet: 252 251 247;
+  --sy-sunken: 237 234 225;
+  --sy-tile: 232 229 219;
+  --sy-float: 255 255 253;
+  --sy-hairline: 225 221 209;
+  --sy-hairline-strong: 203 198 184;
+  --sy-content: 25 31 28;
+  --sy-content-2: 80 89 84;
+  --sy-content-3: 124 131 124;
+  --sy-signal: 15 127 91;
+  --sy-signal-soft: 219 238 228;
+  --sy-on-signal: 255 255 255;
+  --sy-mint: 196 230 211;
+  --sy-on-mint: 12 48 33;
+  --sy-gold: 213 166 83;
+  --sy-on-gold: 40 28 6;
+  --sy-danger: 200 70 66;
+  --sy-ok: 15 127 91;
+  --sy-warn: 176 102 26;
+  --scrollbar-thumb: rgb(25 31 28 / 0.16);
+  --scrollbar-thumb-hover: rgb(25 31 28 / 0.3);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --sy-canvas: 243 241 234;
+    --sy-sheet: 252 251 247;
+    --sy-sunken: 237 234 225;
+    --sy-tile: 232 229 219;
+    --sy-float: 255 255 253;
+    --sy-hairline: 225 221 209;
+    --sy-hairline-strong: 203 198 184;
+    --sy-content: 25 31 28;
+    --sy-content-2: 80 89 84;
+    --sy-content-3: 124 131 124;
+    --sy-signal: 15 127 91;
+    --sy-signal-soft: 219 238 228;
+    --sy-on-signal: 255 255 255;
+    --sy-mint: 196 230 211;
+    --sy-on-mint: 12 48 33;
+    --sy-gold: 213 166 83;
+    --sy-on-gold: 40 28 6;
+    --sy-danger: 200 70 66;
+    --sy-ok: 15 127 91;
+    --sy-warn: 176 102 26;
+    --scrollbar-thumb: rgb(25 31 28 / 0.16);
+    --scrollbar-thumb-hover: rgb(25 31 28 / 0.3);
+  }
+}
+
+/* Dark graphite-forest tokens shared by the room and the sidebar island. */
+.surface-studio,
+.surface-dark {
+  color-scheme: dark;
+  --sy-canvas: 23 27 25;
+  --sy-sheet: 31 39 35;
+  --sy-sunken: 20 24 22;
+  --sy-tile: 40 50 45;
+  --sy-float: 37 47 42;
+  --sy-hairline: 46 56 51;
+  --sy-hairline-strong: 64 77 70;
+  --sy-content: 237 242 239;
+  --sy-content-2: 170 182 175;
+  --sy-content-3: 118 131 124;
+  --sy-signal: 22 168 120;
+  --sy-signal-soft: 24 61 48;
+  --sy-on-signal: 5 28 19;
+  --sy-mint: 167 220 194;
+  --sy-on-mint: 12 40 28;
+  --sy-gold: 213 166 83;
+  --sy-on-gold: 40 28 6;
+  --sy-danger: 228 92 89;
+  --sy-ok: 76 192 146;
+  --sy-warn: 226 146 72;
+  --scrollbar-thumb: rgb(237 242 239 / 0.14);
+  --scrollbar-thumb-hover: rgb(237 242 239 / 0.26);
+}
+
+/* The room sits a step deeper than the app, so video reads brightest. */
+.surface-studio {
+  --sy-canvas: 17 21 19;
+  --sy-sheet: 26 32 29;
+  --sy-sunken: 14 17 15;
+  background-color: rgb(var(--sy-canvas));
+  color: rgb(var(--sy-content));
+}
+
+/* In Light theme the island is graphite-forest, a deliberate dark block on the stone floor. */
+:root[data-theme="light"] .surface-dark {
+  --sy-sheet: 29 36 32;
+  --sy-tile: 41 50 45;
+  --sy-sunken: 22 27 24;
+  --sy-hairline: 47 57 52;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .surface-dark {
+    --sy-sheet: 29 36 32;
+    --sy-tile: 41 50 45;
+    --sy-sunken: 22 27 24;
+    --sy-hairline: 47 57 52;
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Featured surface: a flat tonal wash of the accent plus a fine dot grid --
+ * a printed texture, not a light source. Used for one hero panel per screen.
+ */
+.tone-signal {
+  background-image:
+    radial-gradient(rgb(var(--sy-content) / 0.07) 1px, transparent 1.2px),
+    linear-gradient(150deg, rgb(var(--sy-signal) / 0.16), rgb(var(--sy-signal) / 0.04) 50%, transparent 75%);
+  background-size: 16px 16px, 100% 100%;
+}
+.tone-danger {
+  background-image:
+    radial-gradient(rgb(var(--sy-content) / 0.07) 1px, transparent 1.2px),
+    linear-gradient(150deg, rgb(var(--sy-danger) / 0.18), rgb(var(--sy-danger) / 0.04) 50%, transparent 75%);
+  background-size: 16px 16px, 100% 100%;
+}
+
+/* No shadows, anywhere -- including third-party widgets (Clerk, Stream). */
+.cl-rootBox *,
+.str-video * {
+  box-shadow: none !important;
+}
+
+/* SplitText line masks keep descenders from being clipped. */
+.split-line {
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+/* Native date/time pickers follow the surface instead of the OS. */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  opacity: 0.45;
+  cursor: pointer;
+}
+:root:not([data-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator,
+:root:not([data-theme="light"]) input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 
 /* Chromium, Edge and Safari. The track is invisible; a 10px hit area holds a 4px thumb that grows a little on hover. */
@@ -56,11 +245,30 @@
     --live: 255 84 84; /* recording indicator */
   }
 
-  /* Smooth scrolling is handled by Lenis (components/SmoothScroll.tsx); a native
-     scroll-behavior here would fight it, so it is intentionally not set. */
+  /* Smooth scrolling runs on the marketing site only (components/SmoothScroll.tsx). */
 
   body {
-    font-family: var(--font-nunito), system-ui, sans-serif;
+    font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  body {
+    font-feature-settings: "cv05", "cv11";
+  }
+
+  /* Mono is for small technical accents only: times, codes, durations. */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .tracking-head {
+    letter-spacing: -0.022em;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -74,7 +282,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--violet));
+    outline: 2px solid rgb(var(--sy-signal));
     outline-offset: 2px;
   }
 }
@@ -144,38 +352,11 @@
   }
 } */
 
-/* CLERK CSS OVERIDE  */
-.cl-providerIcon__apple {
+/* Clerk: the auth pages are dark (plum), so the Apple mark is inverted there.
+   Everything else is themed through Clerk's appearance prop, per surface. */
+.auth-surface .cl-providerIcon__apple {
   filter: invert(1);
 }
-
-.cl-userButtonPopoverActionButton {
-  color: white;
-}
-
-.cl-userButtonPopoverActionButton:hover {
-  color: #cb3cff;
-}
-
-.cl-navbarButton {
-  color: white;
-}
-/* Active button with all its classes for higher specificity if needed */
-.cl-navbarButton.cl-button.cl-active {
-  color: #cb3cff;
-}
-
-.cl-internal-1rtobsb {
-  color: white;
-  border: rgb(17 24 39 / 0.8) solid 2px !important;
-}
-
-.cl-socialButtonsIconButton {
-  border: rgb(17 24 39 / 0.8) solid 1px !important;
-  padding: 13px;
-  color: white !important;
-}
-
 .cl-socialButtons {
   display: flex;
   justify-content: center;
@@ -192,53 +373,75 @@
   color: white;
 }
 
-/* ======== Syntra call theme: Stream variables mapped to the dashboard palette ======== */
+/* ======== Studio: Stream's call UI mapped to the room tokens ======== */
 .str-video.syntra-call {
-  font-family: var(--font-nunito), system-ui, sans-serif;
-  --str-video__primary-color: #cb3cff;
-  --str-video__secondary-color: #e08bff;
-  --str-video__text-color1: #ffffff;
-  --str-video__text-color2: rgb(255 255 255 / 0.72);
-  --str-video__text-color3: rgb(255 255 255 / 0.5);
-  --str-video__background-color0: #01000f;
-  --str-video__background-color1: #000519;
-  --str-video__background-color2: #0b1024;
-  --str-video__background-color4: #01000f;
-  --str-video__background-color5: #0b1024;
-  --str-video__danger-color: #ff5454;
-  --str-video__border-radius-sm: 10px;
-  --str-video__border-radius-md: 14px;
-  --str-video__border-radius-lg: 16px;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  --str-video__primary-color: #16A878;
+  --str-video__secondary-color: #a7dcc2;
+  --str-video__text-color1: #edf2ef;
+  --str-video__text-color2: rgb(237 242 239 / 0.66);
+  --str-video__text-color3: rgb(237 242 239 / 0.44);
+  --str-video__background-color0: #111513;
+  --str-video__background-color1: #1a201d;
+  --str-video__background-color2: #1f2723;
+  --str-video__background-color4: #111513;
+  --str-video__background-color5: #1f2723;
+  --str-video__danger-color: #e45c59;
+  --str-video__border-radius-sm: 8px;
+  --str-video__border-radius-md: 12px;
+  --str-video__border-radius-lg: 14px;
 }
 
-/* Tiles */
+/* Tiles: no border, the face is the object. The speaker gets the one emerald ring in the room. */
 .syntra-call .str-video__participant-view {
-  border-radius: 14px;
-  background: #000519;
-  border: 1px solid rgb(17 24 39 / 0.8);
+  border-radius: 16px;
+  background: #1f2723;
+  border: 0;
   overflow: hidden;
-}
-.syntra-call .str-video__participant-view--speaking {
-  outline: 2px solid #cb3cff;
+  transition: outline-color 260ms cubic-bezier(.2,.8,.2,1);
+  outline: 2px solid transparent;
   outline-offset: -2px;
+  animation: tile-in 600ms cubic-bezier(.16,1,.3,1) both;
+}
+/* The speaker gets the one emerald ring in the room, drawn just inside the edge. */
+.syntra-call .str-video__participant-view--speaking {
+  outline-color: #16a878;
+}
+@keyframes tile-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
 }
 .syntra-call .str-video__video-placeholder {
-  background: linear-gradient(135deg, #000519, #0b1024 60%, #1a0f2e);
+  background: radial-gradient(120% 90% at 50% 40%, #28322d 0%, #1f2723 60%, #1a201d 100%);
 }
 .syntra-call .str-video__participant-details {
-  left: 8px;
+  left: 10px;
   bottom: 8px;
   padding: 0;
   background: none;
-  color: white;
+  color: #edf2ef;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .syntra-call .str-video__participant-details__name {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgb(1 0 15 / 0.72);
-  backdrop-filter: blur(6px);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(17 21 19 / 0.72);
+}
+.syntra-call .str-video__participant-view::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 30%;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.55), transparent);
+}
+.syntra-call .str-video__participant-details,
+.syntra-call .str-video__participant-view > .str-video__call-controls__button {
+  z-index: 2;
 }
 
 /* Layouts fill the stage instead of being capped */
@@ -409,18 +612,18 @@
   }
 }
 
-/* Avatars (camera off): soft violet tint instead of a solid fill */
+/* Avatars (camera off): a quiet raised disc; emerald is reserved for the speaker ring */
 .syntra-call .str-video__avatar--initials-fallback {
-  background-color: rgb(203 60 255 / 0.18);
-  border: 1px solid rgb(203 60 255 / 0.35);
-  color: #fff;
-  font-weight: 700;
+  background-color: #2e3833;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  color: #edf2ef;
+  font-weight: 600;
 }
 
 .syntra-call .str-video__video-placeholder .str-video__video-placeholder__initials-fallback {
-  background-color: rgb(203 60 255 / 0.18);
-  border: 1px solid rgb(203 60 255 / 0.35);
-  color: #fff;
+  background-color: #2e3833;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  color: #edf2ef;
 }
 @media (max-width: 767px) {
   .syntra-call .str-video__speaker-layout--variant-bottom .str-video__speaker-layout__participants-bar .str-video__video-placeholder__initials-fallback,
@@ -433,25 +636,40 @@
 
 /* Stream's stats button, matched to our control buttons */
 .syntra-call .str-video__composite-button__button-group {
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.07);
-  border: 1px solid rgb(17 24 39 / 0.8);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.08);
 }
 .syntra-call .str-video__composite-button__button-group .str-video__call-controls__button {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: transparent;
 }
 
-/* Participant list panel */
+/* Participant list, rendered inside the room panel's People tab */
 .syntra-call .str-video__participant-list {
-  background-color: #000519;
-  border: 1px solid rgb(17 24 39 / 0.8);
-  border-radius: 14px;
-  padding: 12px;
-  color: white;
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  color: #edf2ef;
   height: 100%;
+}
+.syntra-call .str-video__participant-list-header {
+  display: none;
+}
+.syntra-call .str-video__participant-listing-item {
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.syntra-call .str-video__participant-listing-item:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+.syntra-call .str-video__search-input__container {
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 8px;
 }
 
 /* Setup preview fills its frame; the frame supplies the border and radius */
@@ -471,26 +689,28 @@
   padding: 0;
 }
 .syntra-call .str-video__device-settings__device-selector-title {
-  font-size: 12px;
-  font-weight: 700;
+  font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 10px;
+  font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(255 255 255 / 0.5);
+  color: rgb(237 242 239 / 0.42);
   padding-bottom: 0;
   margin-bottom: 8px;
 }
 .syntra-call .str-video__dropdown-selected {
-  background: #01000f;
-  border: 1px solid rgb(17 24 39 / 0.9);
-  border-radius: 10px;
-  min-height: 44px;
+  background: #1a201d;
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 8px;
+  min-height: 40px;
+  font-size: 13px;
 }
 .syntra-call .str-video__dropdown-selected:hover {
-  border-color: rgb(31 41 55);
+  border-color: rgb(255 255 255 / 0.18);
 }
 .syntra-call .str-video__device-settings__option--selected,
 .syntra-call .str-video__dropdown-select__option--selected {
-  color: #cb3cff;
+  color: #16A878;
 }
 
 /* animation */

@@ -2,11 +2,12 @@
 
 import { useSignIn, useSignUp } from "@clerk/nextjs";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { acceptInvitation, type AcceptInvitationErrorCode } from "@/actions/workspace.actions";
+import { DotMark } from "@/components/brand/DotMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -151,8 +152,8 @@ export default function AcceptInviteClient() {
   if (view.kind === "working") {
     return (
       <Card>
-        <Loader2 className="animate-spin text-accent" size={28} aria-hidden />
-        <p className="text-white/70">Completing your invitation…</p>
+        <DotMark size={32} animated className="text-content-2" />
+        <p className="text-content-2">Completing your invitation…</p>
       </Card>
     );
   }
@@ -165,17 +166,17 @@ export default function AcceptInviteClient() {
             placeholder="Username"
             value={form.username}
             onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
+            className="h-11 bg-sunken"
           />
           <Input
             type="password"
             placeholder="Password"
             value={form.password}
             onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-            className="border border-white/10 bg-plum-950 text-white focus-visible:ring-0 focus-visible:ring-offset-0"
+            className="h-11 bg-sunken"
           />
           <Button
-            variant="accent"
+            size="lg"
             disabled={submitting || !form.username.trim() || !form.password}
             onClick={submitSignUp}
             className="w-full"
@@ -190,17 +191,17 @@ export default function AcceptInviteClient() {
   if (view.kind === "success") {
     return (
       <Card>
-        <CheckCircle2 className="text-accent" size={28} aria-hidden />
-        <p className="text-white/70">You&apos;re in. Taking you to the workspace…</p>
+        <CheckCircle2 className="text-ok" size={28} strokeWidth={1.5} aria-hidden />
+        <p className="text-content-2">You&apos;re in. Taking you to the workspace…</p>
       </Card>
     );
   }
 
   const { title, body, action } = describeError(view.code, view.workspaceId, router);
   return (
-    <Card title={title} icon={<XCircle className="text-white/40" size={28} aria-hidden />}>
-      <p className="max-w-sm text-center text-white/60">{body}</p>
-      {view.detail && <p className="max-w-sm text-center text-xs text-white/40">{view.detail}</p>}
+    <Card title={title} icon={<XCircle className="text-content-3" size={28} strokeWidth={1.5} aria-hidden />}>
+      <p className="max-w-sm text-center text-content-2">{body}</p>
+      {view.detail && <p className="max-w-sm text-center font-mono text-[11px] text-content-3">{view.detail}</p>}
       {action}
     </Card>
   );
@@ -217,7 +218,7 @@ function describeError(
         title: "Already accepted",
         body: "You've already joined this workspace.",
         action: workspaceId ? (
-          <Button variant="accent" onClick={() => router.replace(`/workspaces/${workspaceId}`)}>
+          <Button onClick={() => router.replace(`/workspaces/${workspaceId}`)}>
             Go to workspace
           </Button>
         ) : null,
@@ -246,7 +247,7 @@ function describeError(
         title: "Something went wrong",
         body: "We couldn't complete this invitation just now. Please try again.",
         action: (
-          <Button variant="accent" onClick={() => window.location.reload()}>
+          <Button onClick={() => window.location.reload()}>
             Try again
           </Button>
         ),
@@ -270,9 +271,9 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-white/10 bg-plum-900 px-10 py-12 text-center shadow-2xl">
+    <div className="flex w-full max-w-[420px] flex-col items-center gap-5 rounded-[26px] border border-hairline bg-sheet px-8 py-11 text-center">
       {icon}
-      {title && <h1 className="font-headline text-2xl font-normal">{title}</h1>}
+      {title && <h1 className="text-[24px] font-bold tracking-head">{title}</h1>}
       {children}
     </div>
   );

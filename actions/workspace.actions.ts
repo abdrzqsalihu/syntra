@@ -184,14 +184,23 @@ export async function deleteWorkspace(input: unknown): Promise<ActionResult<{ id
 
 export async function listMembers(
   workspaceId: string
-): Promise<ActionResult<{ userId: string; name: string; email: string; role: WorkspaceRole }[]>> {
+): Promise<
+  ActionResult<{ userId: string; name: string; email: string; role: WorkspaceRole; imageUrl: string | null; joinedAt: Date }[]>
+> {
   try {
     const user = await requireUser();
     const membership = await getWorkspaceMembership(db, workspaceId, user.id);
     if (!membership) return err("not_found");
 
     const rows = await db
-      .select({ userId: users.id, name: users.name, email: users.email, role: workspaceMembers.role })
+      .select({
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        role: workspaceMembers.role,
+        imageUrl: users.imageUrl,
+        joinedAt: workspaceMembers.joinedAt,
+      })
       .from(workspaceMembers)
       .innerJoin(users, eq(users.id, workspaceMembers.userId))
       .where(eq(workspaceMembers.workspaceId, workspaceId));
