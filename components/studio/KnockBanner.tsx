@@ -4,29 +4,31 @@ import { useCall, useCallStateHooks } from "@stream-io/video-react-sdk";
 import { Check, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { respondToJoinRequest } from "@/actions/meeting.actions";
 import { Avatar } from "@/components/ui/bits";
 import { useToast } from "@/hooks/use-toast";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
 
+import { useMeetingRole } from "./Console";
+import { useMeetingInfo } from "./MeetingContext";
+
 /**
- * Join requests for the host: a floating capsule per person at the top of
+ * Join requests for the host and meeting admins: a floating capsule per person at the top of
  * the stage -- avatar, "Request to join", their name, and round deny / let-in
  * buttons. Drops in on arrival, lifts away once answered.
  */
 export default function KnockBanner() {
   const call = useCall();
   const { toast } = useToast();
-  const { useCallMembers, useCallCreatedBy, useLocalParticipant } = useCallStateHooks();
+  const { useCallMembers } = useCallStateHooks();
   const members = useCallMembers();
-  const createdBy = useCallCreatedBy();
-  const me = useLocalParticipant();
+  const { canModerate } = useMeetingRole();
+  const { moderation } = useMeetingInfo();
   const [answered, setAnswered] = useState<Set<string>>(new Set());
   const box = useRef<HTMLDivElement>(null);
   const seen = useRef<Set<string>>(new Set());
 
-  const isHost = !!me && !!createdBy && me.userId === createdBy.id;
-  const pending = isHost ? (members ?? []).filter((m) => m.role === "pending" && m.custom?.status !== "denied" && !answered.has(m.user_id)) : [];
+  // The host and any meeting admin can answer the door.
+  const pending = canModerate ? (members ?? []).filter((m) => m.role === "pending" && m.custom?.status !== "denied" && !answered.has(m.user_id)) : [];
 
   useLayoutEffect(() => {
     pending.forEach((m) => {
@@ -45,7 +47,7 @@ export default function KnockBanner() {
     if (el && !prefersReducedMotion()) gsap.to(el, { y: -16, autoAlpha: 0, scale: 0.97, duration: dur.sm, ease: ease.exit, onComplete: done });
     else done();
     try {
-      await respondToJoinRequest(call.id, id, allow);
+      await moderation.respond(call.id, id, allow);
     } catch (e) {
       console.error(e);
       setAnswered((s) => {

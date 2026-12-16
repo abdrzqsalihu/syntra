@@ -273,14 +273,14 @@ function Row({ m, view, now }: { m: MyMeeting; view: View; now: Date }) {
 
   const copy = async (e: React.MouseEvent) => {
     e.preventDefault();
-    await navigator.clipboard.writeText(meetingUrl(m.id));
+    await navigator.clipboard.writeText(meetingUrl(m.code ?? m.id));
     toast({ title: "Invite link copied" });
   };
 
   return (
     <li data-line>
       <Link
-        href={live ? `/meeting/${m.id}` : `/meetings/${m.id}`}
+        href={live ? `/meeting/${m.code ?? m.id}` : `/meetings/${m.id}`}
         className="group grid grid-cols-[3.25rem_4px_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-2xl px-3 py-3 transition-colors hover:bg-content/[0.035]"
       >
         <span className="text-right">

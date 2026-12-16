@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { guests, meetingParticipants, recordings, users, workspaces } from "@/lib/db/schema";
 import { MeetingAccessError, requireMeetingContext, type MeetingRole } from "@/lib/meeting-continuity-access";
 import { streamClient } from "@/lib/meetingAccess";
+import { ensureMeetingCode } from "@/lib/meeting-code";
 
 async function requireUser() {
   const u = await currentUser();
@@ -27,6 +28,8 @@ export type MeetingDetail = {
   workspaceId: string | null;
   workspaceName: string | null;
   createdBy: string;
+  /** Short public code for the meeting link. */
+  code: string;
   role: MeetingRole;
   participants: { name: string; role: string; joinedAt: Date; leftAt: Date | null; image: string | null; isGuest: boolean }[];
   recordings: { id: string; url: string | null; status: string; durationS: number | null; createdAt: Date }[];
@@ -81,6 +84,7 @@ export async function getMeetingDetail(
         workspaceId: meeting.workspaceId,
         workspaceName: workspace?.name ?? null,
         createdBy: meeting.createdBy,
+        code: meeting.code ?? (await ensureMeetingCode(meeting.id)) ?? meeting.id,
         role,
         participants: participantRows.map((p) => ({
           name: p.userName ?? p.guestName ?? "Unknown",

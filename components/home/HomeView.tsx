@@ -354,7 +354,7 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
       : u.days > 0
         ? `${u.days}d ${two(u.hours)}h ${two(u.minutes)}m`
         : `${two(u.hours)}:${two(u.minutes)}:${two(u.seconds)}`;
-  const url = meetingUrl(meeting.id);
+  const url = meetingUrl(meeting.code ?? meeting.id);
 
   const copy = async () => {
     await navigator.clipboard.writeText(url);
@@ -392,7 +392,7 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
 
       <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild variant={isLive ? "danger-solid" : "contrast"}>
-          <Link href={`/meeting/${meeting.id}`}>
+          <Link href={`/meeting/${meeting.code ?? meeting.id}`}>
             {isLive ? "Join now" : "Open lobby"} <ArrowRight />
           </Link>
         </Button>
@@ -525,7 +525,7 @@ function Today({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
               return (
                 <li key={m.id}>
                   <Link
-                    href={s === "live" ? `/meeting/${m.id}` : `/meetings/${m.id}`}
+                    href={s === "live" ? `/meeting/${m.code ?? m.id}` : `/meetings/${m.id}`}
                     className={cn("flex items-stretch gap-3 rounded-2xl p-2.5 transition-colors hover:bg-content/[0.04]", past && "opacity-60")}
                   >
                     <span className={cn("w-1 shrink-0 rounded-full", s === "live" ? "bg-danger" : past ? "bg-content-3/40" : "bg-signal")} />

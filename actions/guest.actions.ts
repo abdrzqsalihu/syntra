@@ -3,12 +3,16 @@
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 
-import { createStreamToken } from "@/actions/stream.actions";
+import { createStreamToken } from "@/lib/stream-token";
 import { db } from "@/lib/db";
 import { guests } from "@/lib/db/schema";
 import { createGuestToken, GUEST_COOKIE_MAX_AGE_S, guestCookieName, verifyGuestToken } from "@/lib/guestSession";
 import {
   cancelRequestFor,
+  meetingRoleFor,
+  muteInMeetingFor,
+  removeFromMeetingFor,
+  respondToRequestFor,
   getAccessFor,
   peekMeetingInfo,
   requestToJoinFor,
@@ -16,6 +20,7 @@ import {
   type MeetingUser,
 } from "@/lib/meetingAccess";
 import { rateLimit } from "@/lib/rate-limit";
+import { notesStateFor, setNotesVisibilityFor } from "@/lib/notes-state";
 
 /**
  * Account-free guest access. The guest's token is scoped to one meeting (it
@@ -65,7 +70,9 @@ export async function startGuestRequest(meetingId: string, name: string): Promis
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      path: `/meeting/${meetingId}`,
+      // Scoped to the room route (code or legacy id both live under /meeting);
+      // the cookie name and the signed token are still bound to this one meeting.
+      path: "/meeting",
       maxAge: GUEST_COOKIE_MAX_AGE_S,
     });
   }
@@ -87,4 +94,46 @@ export async function guestStreamToken(meetingId: string): Promise<string> {
 
 export async function getGuestIdentity(meetingId: string): Promise<MeetingUser | null> {
   return readGuest(meetingId);
+}
+
+// ——— A guest can be a meeting admin too (appointed by the host). Same rules,
+// identity from the guest's meeting-scoped cookie instead of Clerk. ———
+
+export async function guestMeetingRole(meetingId: string) {
+  const guest = await readGuest(meetingId);
+  if (!guest) return { isHost: false, isCohost: false, hostId: null };
+  return meetingRoleFor(guest, meetingId);
+}
+
+export async function guestRespondToJoinRequest(meetingId: string, targetId: string, allow: boolean) {
+  const guest = await readGuest(meetingId);
+  if (!guest) throw new Error("No guest session for this meeting");
+  return respondToRequestFor(guest, meetingId, targetId, allow);
+}
+
+export async function guestRemoveFromMeeting(meetingId: string, targetId: string) {
+  const guest = await readGuest(meetingId);
+  if (!guest) throw new Error("No guest session for this meeting");
+  return removeFromMeetingFor(guest, meetingId, targetId);
+}
+
+export async function guestMuteInMeeting(meetingId: string, targetId: string | "all") {
+  const guest = await readGuest(meetingId);
+  if (!guest) throw new Error("No guest session for this meeting");
+  return muteInMeetingFor(guest, meetingId, targetId);
+}
+
+// ——— Notes for guests: read-only unless the host granted access; a guest
+// meeting admin can also change visibility. Same rules as members. ———
+
+export async function guestNotesState(meetingId: string) {
+  const guest = await readGuest(meetingId);
+  if (!guest) return { ok: false as const, error: "not_found" as const };
+  return notesStateFor(meetingId, { id: guest.id, kind: "guest" });
+}
+
+export async function guestSetNotesVisibility(input: { meetingId: string; visibility: "everyone" | "selected" | "host"; access: string[] }) {
+  const guest = await readGuest(input.meetingId);
+  if (!guest) return { ok: false as const, error: "not_found" as const };
+  return setNotesVisibilityFor(input, { id: guest.id, kind: "guest" });
 }

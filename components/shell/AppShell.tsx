@@ -28,6 +28,7 @@ import { Hint } from "@/components/ui/tooltip";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
+import MessageAlerts from "./MessageAlerts";
 import NotificationPopover from "./NotificationPopover";
 import { AccountMenu, ContextSwitcher, NewMeetingMenu, useDisplayName } from "./ShellParts";
 import { useShell } from "./ShellProvider";
@@ -518,6 +519,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <BottomTabs />
+      <MessageAlerts />
     </div>
   );
 }

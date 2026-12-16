@@ -1,11 +1,11 @@
 "use server";
 
 import { currentUser } from "@clerk/nextjs/server";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { notifications, workspaceMembers, type NewNotification } from "@/lib/db/schema";
+import { notifications } from "@/lib/db/schema";
 
 async function requireUser() {
   const u = await currentUser();
@@ -14,51 +14,29 @@ async function requireUser() {
   return u;
 }
 
-/** Internal helper other actions call -- not exposed as a client-callable server action by itself. */
-export async function createNotificationsForOtherMembers(
-  workspaceId: string,
-  excludeUserId: string,
-  type: NewNotification["type"],
-  payload: Record<string, unknown>
-) {
-  const members = await db
-    .select({ userId: workspaceMembers.userId })
-    .from(workspaceMembers)
-    .where(and(eq(workspaceMembers.workspaceId, workspaceId), ne(workspaceMembers.userId, excludeUserId)));
-
-  if (members.length === 0) return;
-  await db.insert(notifications).values(members.map((m) => ({ userId: m.userId, type, payload })));
-}
-
-export async function createNotificationFor(userId: string, type: NewNotification["type"], payload: Record<string, unknown>) {
-  await db.insert(notifications).values({ userId, type, payload });
-}
-
-/**
- * For system-generated notifications that might otherwise be delivered
- * twice -- a cron run that overlaps the previous one, a retried webhook.
- * `dedupeKey` is unique-indexed, so a repeat call is a safe no-op.
- */
-export async function createNotificationOnce(
-  userId: string,
-  type: NewNotification["type"],
-  payload: Record<string, unknown>,
-  dedupeKey: string
-) {
-  await db.insert(notifications).values({ userId, type, payload, dedupeKey }).onConflictDoNothing();
-}
+// Creating notifications is server-internal: see lib/notify.ts (never export identity-taking writers from a "use server" file).
 
 export async function listMyNotifications(): Promise<
   { id: string; type: string; payload: Record<string, unknown>; readAt: Date | null; createdAt: Date }[]
 > {
   const user = await requireUser();
+  // Newest first. (Ordering ascending then limiting returned the *oldest* 50.)
+  return db.select().from(notifications).where(eq(notifications.userId, user.id)).orderBy(desc(notifications.createdAt)).limit(50);
+}
+
+/** Unread notifications that arrived (or were updated, for grouped chat messages) after `since` -- drives live toasts. */
+export async function listUnreadSince(
+  since: string
+): Promise<{ id: string; type: string; payload: Record<string, unknown>; createdAt: Date }[]> {
+  const user = await requireUser();
+  const at = new Date(since);
+  if (Number.isNaN(at.getTime())) return [];
   return db
-    .select()
+    .select({ id: notifications.id, type: notifications.type, payload: notifications.payload, createdAt: notifications.createdAt })
     .from(notifications)
-    .where(eq(notifications.userId, user.id))
-    .orderBy(notifications.createdAt)
-    .limit(50)
-    .then((rows) => rows.reverse());
+    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), gt(notifications.createdAt, at)))
+    .orderBy(desc(notifications.createdAt))
+    .limit(10);
 }
 
 export async function getUnreadNotificationCount(): Promise<number> {

@@ -10,6 +10,7 @@ import {
   Copy,
   Gavel,
   ListTodo,
+  Lock,
   MessageSquare,
   MoreHorizontal,
   NotebookPen,
@@ -22,10 +23,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { listMessages } from "@/actions/chat.actions";
+import { listMessages, markMeetingChatRead } from "@/actions/chat.actions";
 import { cancelMeeting } from "@/actions/meeting.actions";
 import { getMeetingDetail, reconcileRecordings, type MeetingDetail } from "@/actions/meeting-detail.actions";
-import { createNote, deleteNote, listMeetingNotes } from "@/actions/notes.actions";
+import { createNote, deleteNote, getNotesState, setNotesVisibility, type NotesState } from "@/actions/notes.actions";
+
+import NotesAccess from "./NotesAccess";
 import { createTask, deleteTask, listMeetingTasks, updateTaskStatus } from "@/actions/tasks.actions";
 import PageSkeleton from "@/components/paper/PageSkeleton";
 import { WorkspaceGlyph } from "@/components/ui/bits";
@@ -101,13 +104,16 @@ export default function MeetingRecord({
   initial,
   meId,
 }: {
-  initial: { meeting: MeetingDetail; notes: NoteRow[]; tasks: TaskRow[]; members: MemberOption[]; chat: ChatRow[] };
+  initial: { meeting: MeetingDetail; notes: NoteRow[]; notesState: NotesState | null; tasks: TaskRow[]; members: MemberOption[]; chat: ChatRow[] };
   meId: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [meeting, setMeeting] = useState(initial.meeting);
   const [notes, setNotes] = useState(initial.notes);
+  const [notesState, setNotesState] = useState<NotesState | null>(initial.notesState);
+  const canReadNotes = notesState ? notesState.canRead : true;
+  const canWriteNotes = notesState ? notesState.canWrite : true;
   const [tasks, setTasks] = useState(initial.tasks);
   const [chat, setChat] = useState(initial.chat);
   const [tab, setTab] = useState<Tab>("decisions");
@@ -132,8 +138,11 @@ export default function MeetingRecord({
   const openTasks = tasks.filter((t) => t.status === "open").length;
 
   const reloadContinuity = useCallback(async () => {
-    const [n, t] = await Promise.all([listMeetingNotes(meeting.id), listMeetingTasks(meeting.id)]);
-    if (n.ok) setNotes(n.data);
+    const [n, t] = await Promise.all([getNotesState(meeting.id), listMeetingTasks(meeting.id)]);
+    if (n.ok) {
+      setNotesState(n.data);
+      setNotes(n.data.notes ?? []);
+    }
     if (t.ok) setTasks(t.data);
   }, [meeting.id]);
 
@@ -159,6 +168,25 @@ export default function MeetingRecord({
     fresh.current.clear();
   }, [notes, tasks]);
 
+  // Arriving from a message notification (#chat): bring the chat into view and clear its unread alert.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    markMeetingChatRead(meeting.id).catch(() => {});
+    window.dispatchEvent(new Event("syntra-notifications"));
+    if (window.location.hash === "#chat") setTimeout(() => document.getElementById("chat")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
+  }, [meeting.id]);
+
+  const saveNotesAccess = async (visibility: NotesState["visibility"], access: string[]) => {
+    const res = await setNotesVisibility({ meetingId: meeting.id, visibility, access });
+    if (!res.ok) {
+      toast({ title: "Couldn't change who can read the notes", variant: "destructive" });
+      return false;
+    }
+    toast({ title: "Notes access updated" });
+    await reloadContinuity();
+    return true;
+  };
+
   const switchTab = (t: Tab) => {
     setTab(t);
     if (tabBody.current && !prefersReducedMotion()) gsap.fromTo(tabBody.current, { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: dur.md, ease: ease.enter });
@@ -183,7 +211,7 @@ export default function MeetingRecord({
   };
 
   const copyLink = async () => {
-    await navigator.clipboard.writeText(meetingUrl(meeting.id));
+    await navigator.clipboard.writeText(meetingUrl(meeting.code));
     pulse(copyBtn.current);
     toast({ title: "Invite link copied" });
   };
@@ -219,7 +247,7 @@ export default function MeetingRecord({
 
   const anchorDate = meeting.startedAt ?? meeting.scheduledAt ?? meeting.createdAt;
   const length = meeting.startedAt ? (meeting.endedAt ? span(meeting.startedAt, meeting.endedAt) : status === "live" ? timecode((now.getTime() - +new Date(meeting.startedAt)) / 1000) : null) : null;
-  const url = meetingUrl(meeting.id);
+  const url = meetingUrl(meeting.code);
   const people = [...meeting.participants].sort((a, b) => +new Date(a.joinedAt) - +new Date(b.joinedAt));
 
   const tabs: { id: Tab; label: string; count: number; icon: typeof Gavel }[] = [
@@ -261,7 +289,7 @@ export default function MeetingRecord({
           )}
           {isMeetingJoinable(status) && (
             <Button asChild variant={status === "live" ? "danger-solid" : "primary"} size="lg">
-              <Link href={`/meeting/${meeting.id}`}>
+              <Link href={`/meeting/${meeting.code}`}>
                 {status === "live" ? "Join now" : "Open lobby"} <ArrowRight />
               </Link>
             </Button>
@@ -305,6 +333,12 @@ export default function MeetingRecord({
           <Hero meeting={meeting} status={status} now={now} checking={checking} onCheck={checkRecordings} />
 
           <Panel data-enter className="p-2">
+            {notesState && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2.5 pt-1">
+                <span className="text-[12px] font-semibold text-content-3">Notes and decisions are visible to</span>
+                <NotesAccess state={notesState} onSave={saveNotesAccess} />
+              </div>
+            )}
             <div className="grid gap-1.5 rounded-[18px] bg-sunken p-1.5" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} role="tablist">
               {tabs.map((t) => (
                 <button
@@ -319,13 +353,21 @@ export default function MeetingRecord({
                 >
                   <t.icon className="h-4 w-4" strokeWidth={1.9} />
                   {t.label}
-                  {t.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", tab === t.id ? "bg-white/20" : "bg-tile text-content-3")}>{t.count}</span>}
+                  {t.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", tab === t.id ? "bg-signal-on/15" : "bg-tile text-content-3")}>{t.count}</span>}
                 </button>
               ))}
             </div>
 
             <div ref={tabBody} className="px-3 pb-3 pt-4" role="tabpanel">
-              {tab === "decisions" && (
+              {(tab === "decisions" || tab === "notes") && !canReadNotes && notesState && (
+                <Empty
+                  icon={<Lock />}
+                  title="These notes are restricted"
+                  body={notesState.visibility === "host" ? `Only ${notesState.hostName} can read them.` : `${notesState.hostName} shared them with selected people only.`}
+                  className="py-10"
+                />
+              )}
+              {tab === "decisions" && canReadNotes && (
                 <div className="flex flex-col gap-3">
                   {decisions.length === 0 ? (
                     <Empty icon={<Gavel />} title={status === "scheduled" ? "No decisions yet" : "Nothing recorded as decided"} body="Write each decision as one clear sentence so it can be found later." className="py-8" />
@@ -345,11 +387,11 @@ export default function MeetingRecord({
                       ))}
                     </ol>
                   )}
-                  {status !== "cancelled" && <Composer kind="decision" placeholder="Record a decision…" onSubmit={addNote} />}
+                  {status !== "cancelled" && canWriteNotes && <Composer kind="decision" placeholder="Record a decision…" onSubmit={addNote} />}
                 </div>
               )}
 
-              {tab === "notes" && (
+              {tab === "notes" && canReadNotes && (
                 <div className="flex flex-col gap-3">
                   {plainNotes.length === 0 ? (
                     <Empty icon={<NotebookPen />} title={status === "scheduled" ? "Add an agenda" : "No notes taken"} body={status === "scheduled" ? "Anything written here is waiting for everyone when they arrive." : undefined} className="py-8" />
@@ -371,7 +413,7 @@ export default function MeetingRecord({
                       ))}
                     </ol>
                   )}
-                  {status !== "cancelled" && <Composer kind="note" placeholder="Write a note…" onSubmit={addNote} />}
+                  {status !== "cancelled" && canWriteNotes && <Composer kind="note" placeholder="Write a note…" onSubmit={addNote} />}
                 </div>
               )}
 
@@ -408,7 +450,7 @@ export default function MeetingRecord({
             )}
           </Panel>
 
-          <Panel data-enter>
+          <Panel data-enter id="chat" className="scroll-mt-24">
             <PanelHeader icon={<MessageSquare />} title="Chat" subtitle={chat.length ? `${chat.length} messages` : "Nothing said in the chat"} />
             {chat.length > 0 && (
               <ol className="flex max-h-[440px] flex-col gap-3 overflow-y-auto px-5 pb-5">

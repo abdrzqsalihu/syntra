@@ -44,6 +44,15 @@ function sentence(n: Notification): ReactNode {
       return <>The recording of {t(q(p.meetingTitle, "a meeting"))} is ready</>;
     case "invitation_received":
       return <>You were invited to {t(q(p.workspaceName, "a workspace"))}. Check your email to accept.</>;
+    case "new_message": {
+      const count = typeof p.count === "number" ? p.count : 1;
+      return (
+        <>
+          {t(q(p.senderName, "Someone"))} {count > 1 ? `and others sent ${count} messages` : "sent a message"} in {t(q(p.meetingTitle, "a meeting"))}
+          {typeof p.preview === "string" && p.preview && <span className="mt-0.5 block truncate text-content-3">“{p.preview}”</span>}
+        </>
+      );
+    }
     default:
       return n.type;
   }
@@ -67,13 +76,15 @@ function urlFor(n: Notification): string | null {
         typeof p.meetingId === "string"
           ? p.meetingId
           : typeof p.meetingUrl === "string"
-            ? p.meetingUrl.match(/\/meeting\/([^/?#\s]+)/)?.[1]
+            ? p.meetingUrl.match(/\/meetings?\/([^/?#\s]+)/)?.[1]
             : undefined;
       if (!id) return null;
       return n.type === "meeting_reminder" ? `/meeting/${id}` : `/meetings/${id}`;
     }
     case "invitation_received":
       return "/workspaces";
+    case "new_message":
+      return typeof p.meetingId === "string" ? `/meetings/${p.meetingId}#chat` : null;
     default:
       return null;
   }
@@ -104,7 +115,14 @@ export default function NotificationPopover({
     const poll = () => getUnreadNotificationCount().then(setUnread).catch(() => {});
     poll();
     const t = setInterval(poll, 30_000);
-    return () => clearInterval(t);
+    // Message alerts and chat reads elsewhere refresh the count immediately.
+    window.addEventListener("syntra-notifications", poll);
+    window.addEventListener("focus", poll);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("syntra-notifications", poll);
+      window.removeEventListener("focus", poll);
+    };
   }, []);
 
   useEffect(() => onUnreadChange?.(unread), [unread, onUnreadChange]);

@@ -13,10 +13,12 @@ import {
   guestStreamToken,
   startGuestRequest,
 } from "@/actions/guest.actions";
+import { resolveMeeting, type ResolvedMeeting } from "@/actions/meeting-link.actions";
 import { DotMark } from "@/components/brand/DotMark";
 import Loader from "@/components/Loader";
 import AccessGate, { type AccessApi } from "@/components/meeting/AccessGate";
 import Lobby from "@/components/studio/Lobby";
+import { MeetingProvider } from "@/components/studio/MeetingContext";
 import Room from "@/components/studio/Room";
 import { StudioFrame, StudioHeader } from "@/components/studio/StudioChrome";
 import { Button } from "@/components/ui/button";
@@ -91,20 +93,70 @@ function GuestMeetingContent({ id }: { id: string }) {
   );
 }
 
-const Meeting = ({ params }: PageProps) => {
-  const { id } = React.use(params);
-  const { isSignedIn, isLoaded } = useUser();
+function NotFound({ guest }: { guest: boolean }) {
+  return (
+    <StudioFrame>
+      <StudioHeader label="Meeting" homeHref={guest ? "/" : "/dashboard"} />
+      <main className="grid flex-1 place-items-center px-4 pb-16">
+        <div className="w-full max-w-[440px] rounded-[26px] bg-sheet p-8 text-center ring-1 ring-inset ring-hairline">
+          <DotMark size={34} className="mx-auto text-content-3" />
+          <h1 className="mt-5 text-[24px] font-bold tracking-head">Meeting not found</h1>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-content-2">Check the code in the link, or ask whoever sent it for a new one.</p>
+          <Button asChild size="lg" variant="soft" className="mt-6">
+            <Link href={guest ? "/" : "/dashboard"}>
+              <ArrowLeft /> Back to Syntra
+            </Link>
+          </Button>
+        </div>
+      </main>
+    </StudioFrame>
+  );
+}
 
-  if (!isLoaded) return <Loader fullscreen />;
+/**
+ * /meeting/<code> -- the short public link (e.g. /meeting/abc-defg-hij).
+ * The code is resolved to the internal call id here; a legacy /meeting/<id>
+ * link resolves too and the address bar is quietly rewritten to the short
+ * form. Resolution grants nothing: AccessGate and Stream still decide entry.
+ */
+const Meeting = ({ params }: PageProps) => {
+  const { id: param } = React.use(params);
+  const { isSignedIn, isLoaded } = useUser();
+  const [resolved, setResolved] = useState<ResolvedMeeting | null | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    resolveMeeting(param)
+      .then((r) => {
+        if (cancelled) return;
+        setResolved(r);
+        if (r?.code && r.code !== param) {
+          window.history.replaceState(window.history.state, "", `/meeting/${r.code}${window.location.search}`);
+        }
+      })
+      .catch(() => !cancelled && setResolved(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [param]);
+
+  if (!isLoaded || resolved === undefined) return <Loader fullscreen />;
+  if (resolved === null) return <NotFound guest={!isSignedIn} />;
+
+  const id = resolved.id;
+  const personalParam = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("personal");
+  const info = { meetingId: id, code: resolved.code ?? id, isPersonal: resolved.isPersonal || personalParam, guest: !isSignedIn };
 
   // Signed-in path: Clerk identity, Clerk-backed access checks.
   if (isSignedIn) {
     return (
-      <StreamVideoProvider>
-        <AccessGate callId={id}>
-          <MeetingContent id={id} />
-        </AccessGate>
-      </StreamVideoProvider>
+      <MeetingProvider info={info}>
+        <StreamVideoProvider>
+          <AccessGate callId={id}>
+            <MeetingContent id={id} />
+          </AccessGate>
+        </StreamVideoProvider>
+      </MeetingProvider>
     );
   }
 
@@ -112,9 +164,11 @@ const Meeting = ({ params }: PageProps) => {
   // the guest api below never touches a currentUser()-gated action, so
   // there's no path from here to any workspace resource.
   return (
-    <AccessGate callId={id} api={guestApi} requiresName homeHref="/">
-      <GuestMeetingContent id={id} />
-    </AccessGate>
+    <MeetingProvider info={info}>
+      <AccessGate callId={id} api={guestApi} requiresName homeHref="/">
+        <GuestMeetingContent id={id} />
+      </AccessGate>
+    </MeetingProvider>
   );
 };
 

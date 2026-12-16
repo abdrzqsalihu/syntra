@@ -4,11 +4,15 @@ import { currentUser } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createNotificationsForOtherMembers } from "@/actions/notifications.actions";
+import { createNotificationFor, createNotificationsForOtherMembers } from "@/lib/notify";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { notes, users } from "@/lib/db/schema";
+import { meetings, notes, users } from "@/lib/db/schema";
 import { canManageOthers, MeetingAccessError, requireMeetingContext } from "@/lib/meeting-continuity-access";
+import { memberCanReadNotes } from "@/lib/notes-access";
+import { notesStateFor, setNotesVisibilityFor, type NotesState } from "@/lib/notes-state";
+
+export type { NotesState };
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: "invalid_input" | "not_found" | "internal_error" };
 
@@ -43,18 +47,23 @@ export async function createNote(input: unknown): Promise<ActionResult<{ id: str
     const { meetingId, body, type } = parsed.data;
 
     const { meeting } = await requireMeetingContext(db, meetingId, user.id);
+    // You can only add to notes you're allowed to read.
+    if (!memberCanReadNotes(meeting, user.id)) return err("not_found");
 
     const [row] = await db
       .insert(notes)
       .values({ meetingId, workspaceId: meeting.workspaceId, authorId: user.id, body, type })
       .returning({ id: notes.id });
 
-    if (meeting.workspaceId) {
-      await createNotificationsForOtherMembers(meeting.workspaceId, user.id, type === "decision" ? "new_decision" : "new_note", {
-        meetingId,
-        meetingTitle: meeting.title,
-        workspaceId: meeting.workspaceId,
-      });
+    const kind = type === "decision" ? "new_decision" : "new_note";
+    const payload = { meetingId, meetingTitle: meeting.title, workspaceId: meeting.workspaceId };
+    if (meeting.workspaceId && meeting.notesVisibility === "everyone") {
+      await createNotificationsForOtherMembers(meeting.workspaceId, user.id, kind, payload);
+    } else if (meeting.notesVisibility === "selected") {
+      // Restricted notes: only tell the people who can actually open them.
+      const readers = new Set([meeting.createdBy, ...(meeting.notesAccess ?? [])].filter((id) => id.startsWith("user_")));
+      readers.delete(user.id);
+      for (const id of readers) await createNotificationFor(id, kind, payload).catch(() => {});
     }
 
     return { ok: true, data: { id: row.id } };
@@ -75,7 +84,8 @@ export async function updateNote(input: unknown): Promise<ActionResult<{ id: str
     const [note] = await db.select().from(notes).where(eq(notes.id, noteId));
     if (!note) return err("not_found");
 
-    const { role } = await requireMeetingContext(db, note.meetingId, user.id);
+    const { meeting, role } = await requireMeetingContext(db, note.meetingId, user.id);
+    if (!memberCanReadNotes(meeting, user.id)) return err("not_found");
     if (note.authorId !== user.id && !canManageOthers(role)) return err("not_found");
 
     await db.update(notes).set({ body, updatedAt: new Date() }).where(eq(notes.id, noteId));
@@ -93,7 +103,8 @@ export async function deleteNote(noteId: string): Promise<ActionResult<{ id: str
 
     // Same bar as editing: the author, or a workspace owner/admin (or the
     // creator of a personal meeting) acting on someone else's note.
-    const { role } = await requireMeetingContext(db, note.meetingId, user.id);
+    const { meeting, role } = await requireMeetingContext(db, note.meetingId, user.id);
+    if (!memberCanReadNotes(meeting, user.id)) return err("not_found");
     if (note.authorId !== user.id && !canManageOthers(role)) return err("not_found");
 
     await db.delete(notes).where(eq(notes.id, noteId));
@@ -108,7 +119,8 @@ export async function listMeetingNotes(
 ): Promise<ActionResult<{ id: string; type: "note" | "decision"; body: string; authorName: string; authorId: string; createdAt: Date }[]>> {
   try {
     const user = await requireUser();
-    await requireMeetingContext(db, meetingId, user.id);
+    const { meeting } = await requireMeetingContext(db, meetingId, user.id);
+    if (!memberCanReadNotes(meeting, user.id)) return err("not_found");
 
     const rows = await db
       .select({
@@ -124,6 +136,26 @@ export async function listMeetingNotes(
       .where(and(eq(notes.meetingId, meetingId), eq(notes.status, "published")));
 
     return { ok: true, data: rows };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+// ——————————————————— notes visibility ———————————————————
+
+export async function getNotesState(meetingId: string): Promise<ActionResult<NotesState>> {
+  try {
+    const user = await requireUser();
+    return await notesStateFor(meetingId, { id: user.id, kind: "user" });
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+export async function setNotesVisibility(input: unknown): Promise<ActionResult<{ id: string }>> {
+  try {
+    const user = await requireUser();
+    return await setNotesVisibilityFor(input, { id: user.id, kind: "user" });
   } catch (e) {
     return fromCaught(e);
   }

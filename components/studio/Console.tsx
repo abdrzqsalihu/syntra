@@ -50,9 +50,13 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Hint } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 
+import { useMeetingInfo } from "./MeetingContext";
+import { LAYOUTS, LayoutPreview, type LayoutId } from "./Layouts";
 import { ConsoleKey } from "./StudioChrome";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
-export type CallLayoutType = "grid" | "speaker-left" | "speaker-right";
+export type CallLayoutType = LayoutId;
 export type PanelTab = "people" | "chat" | "notes";
 
 /* ———————————————————————————— keys ———————————————————————————— */
@@ -178,13 +182,13 @@ export function RecordKey({ onStopRequest }: { onStopRequest: () => void }) {
   );
 }
 
+/** Copies the short public link (/meeting/abc-defg-hij), never the internal call id. */
 export function useCopyInvite() {
-  const call = useCall();
+  const { link } = useMeetingInfo();
   const { toast } = useToast();
   return async () => {
-    if (!call) return;
-    await navigator.clipboard.writeText(`${window.location.origin}/meeting/${call.id}`);
-    toast({ title: "Invite link copied" });
+    await navigator.clipboard.writeText(link);
+    toast({ title: "Invite link copied", description: link.replace(/^https?:///, "") });
   };
 }
 
@@ -193,6 +197,22 @@ export function useIsHost() {
   const me = useLocalParticipant();
   const createdBy = useCallCreatedBy();
   return !!me && !!createdBy && me.userId === createdBy.id;
+}
+
+/**
+ * The viewer's meeting role, live from Stream membership: the host (who
+ * created the call) or a meeting admin (call member role "cohost"). Updates
+ * in real time when the host appoints or revokes admins.
+ */
+export function useMeetingRole() {
+  const { useLocalParticipant, useCallCreatedBy, useCallMembers } = useCallStateHooks();
+  const me = useLocalParticipant();
+  const createdBy = useCallCreatedBy();
+  const members = useCallMembers();
+  const myId = me?.userId;
+  const isHost = !!myId && createdBy?.id === myId;
+  const isCohost = !!myId && (members ?? []).some((m) => m.user_id === myId && m.role === "cohost");
+  return { isHost, isCohost, canModerate: isHost || isCohost, hostId: createdBy?.id ?? null };
 }
 
 export function LeaveKey({ isPersonal, onLeave, onEnd, compact }: { isPersonal: boolean; onLeave: () => void; onEnd: () => void; compact?: boolean }) {
@@ -234,31 +254,59 @@ export function LeaveKey({ isPersonal, onLeave, onEnd, compact }: { isPersonal: 
   );
 }
 
-const LAYOUTS: { value: CallLayoutType; label: string }[] = [
-  { value: "speaker-left", label: "Speaker, others on the right" },
-  { value: "speaker-right", label: "Speaker, others on the left" },
-  { value: "grid", label: "Everyone, equal" },
-];
-
-export function LayoutKey({ layout, onLayout }: { layout: CallLayoutType; onLayout: (l: CallLayoutType) => void }) {
+/** The layout grid: a mini diagram, a name and a one-line hint for each composition. */
+export function LayoutPicker({ layout, onPick }: { layout: LayoutId; onPick: (l: LayoutId) => void }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <ConsoleKey legend="Layout" label="Change layout">
-          <LayoutGrid />
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {LAYOUTS.map((l) => {
+        const on = l.id === layout;
+        return (
+          <button
+            key={l.id}
+            onClick={() => onPick(l.id)}
+            aria-pressed={on}
+            className={cn(
+              "group flex flex-col gap-2 rounded-2xl p-2.5 text-left ring-1 ring-inset transition-colors",
+              on ? "bg-signal/10 ring-signal" : "bg-sunken ring-hairline hover:ring-hairline-strong"
+            )}
+          >
+            <span className="block overflow-hidden rounded-lg bg-canvas p-1.5 ring-1 ring-inset ring-hairline">
+              <LayoutPreview id={l.id} className="w-full" />
+            </span>
+            <span>
+              <span className={cn("block text-[12.5px] font-bold", on ? "text-content" : "text-content-2 group-hover:text-content")}>{l.name}</span>
+              <span className="block text-[11px] leading-tight text-content-3">{l.hint}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function LayoutKey({ layout, onLayout }: { layout: LayoutId; onLayout: (l: LayoutId) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <ConsoleKey legend="Layout" label="Change layout" tone={open ? "on" : "idle"}>
+          <LayoutPreview id={layout} className="!h-[18px] !w-[26px] [&_.fill-signal]:fill-current [&_rect]:fill-current" />
         </ConsoleKey>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="surface-studio w-64">
-        <DropdownMenuLabel>Arrangement</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={layout} onValueChange={(v) => onLayout(v as CallLayoutType)}>
-          {LAYOUTS.map((l) => (
-            <DropdownMenuRadioItem key={l.value} value={l.value}>
-              {l.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="surface-studio w-[560px] max-w-[calc(100vw-1.5rem)] p-3">
+        <div className="mb-3 flex items-baseline justify-between px-1">
+          <p className="text-[14px] font-bold text-content">Layout</p>
+          <p className="text-[11.5px] text-content-3">Double-click any tile to pin it as the focus</p>
+        </div>
+        <LayoutPicker
+          layout={layout}
+          onPick={(l) => {
+            onLayout(l);
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -384,21 +432,7 @@ export function MoreSheet({
           </button>
         </div>
         <p className="mb-3 mt-6 text-[12px] font-semibold text-content-3">Layout</p>
-        <div className="grid grid-cols-2 gap-2">
-          {(["speaker-left", "grid"] as CallLayoutType[]).map((l) => {
-            const on = l === "grid" ? layout === "grid" : layout !== "grid";
-            return (
-              <button
-                key={l}
-                aria-pressed={on}
-                onClick={() => (onLayout(l), close())}
-                className={`h-11 rounded-full text-[13px] font-semibold transition-colors ${on ? "bg-signal text-signal-on" : "bg-white/[0.05] text-content-2"}`}
-              >
-                {l === "grid" ? "Everyone" : "Speaker"}
-              </button>
-            );
-          })}
-        </div>
+        <LayoutPicker layout={layout} onPick={(l) => (onLayout(l), close())} />
       </SheetContent>
     </Sheet>
   );

@@ -84,8 +84,8 @@ export default function ShellProvider({
       setStarting(true);
       try {
         const ws = target === undefined ? workspaceId : target;
-        const id = await createMeeting({ workspaceId: ws ?? undefined });
-        router.push(`/meeting/${id}`);
+        const { code } = await createMeeting({ workspaceId: ws ?? undefined });
+        router.push(`/meeting/${code}`);
       } catch (e) {
         console.error(e);
         toast({ title: "Couldn't start a meeting", description: "Try again in a moment.", variant: "destructive" });

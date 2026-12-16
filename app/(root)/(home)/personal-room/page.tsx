@@ -3,7 +3,7 @@
 import { useUser } from "@clerk/nextjs";
 import { ArrowRight, Copy, DoorOpen, Link2, Lock, ShieldCheck, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ensurePersonalRoom } from "@/actions/meeting.actions";
 import PageSkeleton from "@/components/paper/PageSkeleton";
@@ -22,6 +22,14 @@ export default function PersonalRoomPage() {
   const { user, isLoaded } = useUser();
   const { toast } = useToast();
   const [opening, setOpening] = useState(false);
+  // The room's permanent short code (created once, never changes).
+  const [code, setCode] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isLoaded || !user) return;
+    ensurePersonalRoom()
+      .then((r) => setCode(r.code))
+      .catch(() => setCode(null));
+  }, [isLoaded, user]);
   const stage = useRef<HTMLDivElement>(null);
   const copyBtn = useRef<HTMLButtonElement>(null);
   const scope = useEntrance<HTMLDivElement>([isLoaded]);
@@ -30,13 +38,13 @@ export default function PersonalRoomPage() {
   if (!isLoaded || !user) return <PageSkeleton rows={3} wide />;
 
   const name = user.fullName || user.username || "You";
-  const link = `${(process.env.NEXT_PUBLIC_BASE_URL || window.location.origin).replace(/\/+$/, "")}/meeting/${user.id}?personal=true`;
+  const link = `${(process.env.NEXT_PUBLIC_BASE_URL || window.location.origin).replace(/\/+$/, "")}/meeting/${code ?? "…"}`;
 
   const open = async () => {
     setOpening(true);
     try {
-      await ensurePersonalRoom();
-      router.push(`/meeting/${user.id}?personal=true`);
+      const room = await ensurePersonalRoom();
+      router.push(`/meeting/${room.code}`);
     } catch (e) {
       console.error(e);
       toast({ title: "Couldn't open your room", description: "Try again in a moment.", variant: "destructive" });
@@ -69,7 +77,7 @@ export default function PersonalRoomPage() {
               <Pill tone="ok">
                 <span className="h-1.5 w-1.5 rounded-full bg-ok" /> Always open
               </Pill>
-              <span className="font-mono text-[11.5px] text-content-3">/meeting/{user.id.slice(0, 10)}…</span>
+              <span className="font-mono text-[11.5px] text-content-3">/meeting/{code ?? "…"}</span>
             </div>
             <div className="relative m-auto flex flex-col items-center text-center">
               <span className="rounded-full p-1.5 ring-1 ring-white/10">
@@ -100,7 +108,7 @@ export default function PersonalRoomPage() {
                 </button>
               </div>
               <p className="mt-3 text-[12px] text-content-3">
-                Room code <span className="font-mono text-content-2">{user.id}</span>
+                Room code <span className="font-mono text-content-2">{code ?? "…"}</span>
               </p>
             </div>
           </Panel>

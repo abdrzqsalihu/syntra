@@ -146,7 +146,7 @@ export default function WorkspaceOverview({
                 const s = deriveMeetingStatus(m);
                 const at = new Date(m.startedAt ?? m.scheduledAt ?? m.createdAt);
                 return (
-                  <Link key={m.id} href={s === "live" ? `/meeting/${m.id}` : `/meetings/${m.id}`} className="flex items-center gap-3 rounded-2xl p-2.5 transition-colors hover:bg-content/[0.04]">
+                  <Link key={m.id} href={s === "live" ? `/meeting/${m.code ?? m.id}` : `/meetings/${m.id}`} className="flex items-center gap-3 rounded-2xl p-2.5 transition-colors hover:bg-content/[0.04]">
                     <span className="grid w-12 shrink-0 place-items-center rounded-xl bg-sunken py-1.5 ring-1 ring-inset ring-hairline">
                       <span className="text-[10px] font-bold uppercase text-content-3">{at.toLocaleDateString(undefined, { month: "short" })}</span>
                       <span className="text-[16px] font-bold leading-none text-content">{at.getDate()}</span>

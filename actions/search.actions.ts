@@ -7,6 +7,7 @@ import { z } from "zod";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { meetings, notes, tasks } from "@/lib/db/schema";
+import { memberCanReadNotes } from "@/lib/notes-access";
 import { getWorkspaceMembership } from "@/lib/workspace-access";
 
 /**
@@ -54,7 +55,16 @@ export async function searchWorkspace(
       .where(and(eq(meetings.workspaceId, workspaceId), matches(meetings.title)))
       .limit(10),
     db
-      .select({ id: notes.id, meetingId: notes.meetingId, meetingTitle: meetings.title, type: notes.type, body: notes.body })
+      .select({
+        id: notes.id,
+        meetingId: notes.meetingId,
+        meetingTitle: meetings.title,
+        type: notes.type,
+        body: notes.body,
+        createdBy: meetings.createdBy,
+        notesVisibility: meetings.notesVisibility,
+        notesAccess: meetings.notesAccess,
+      })
       .from(notes)
       .innerJoin(meetings, eq(meetings.id, notes.meetingId))
       .where(and(eq(notes.workspaceId, workspaceId), eq(notes.status, "published"), matches(notes.body)))
@@ -69,7 +79,8 @@ export async function searchWorkspace(
 
   const results: SearchResult[] = [
     ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, meetingId: m.id, meetingTitle: null, title: m.title })),
-    ...noteRows.map((n) => ({
+    // Respect each meeting's notes visibility -- search must not be a side door.
+    ...noteRows.filter((n) => memberCanReadNotes(n, user.id)).map((n) => ({
       kind: (n.type === "decision" ? "decision" : "note") as "decision" | "note",
       id: n.id,
       meetingId: n.meetingId,

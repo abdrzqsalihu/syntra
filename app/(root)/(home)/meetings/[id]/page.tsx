@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { listMessages } from "@/actions/chat.actions";
 import { getMeetingDetail } from "@/actions/meeting-detail.actions";
-import { listMeetingNotes } from "@/actions/notes.actions";
+import { getNotesState } from "@/actions/notes.actions";
 import { listMeetingTasks } from "@/actions/tasks.actions";
 import { listMembers } from "@/actions/workspace.actions";
 import MeetingRecord from "@/components/record/MeetingRecord";
@@ -23,7 +23,7 @@ export default async function MeetingRecordPage({ params }: { params: Promise<{ 
 
   // Chat is read only after the access check above has passed.
   const [notes, tasks, members, chat] = await Promise.all([
-    listMeetingNotes(id),
+    getNotesState(id),
     listMeetingTasks(id),
     meeting.workspaceId ? listMembers(meeting.workspaceId) : Promise.resolve(null),
     listMessages(id).catch(() => []),
@@ -35,7 +35,8 @@ export default async function MeetingRecordPage({ params }: { params: Promise<{ 
       meId={me.id}
       initial={{
         meeting,
-        notes: notes.ok ? notes.data : [],
+        notes: notes.ok ? notes.data.notes ?? [] : [],
+        notesState: notes.ok ? notes.data : null,
         tasks: tasks.ok ? tasks.data : [],
         members: members && members.ok ? members.data.map((m) => ({ userId: m.userId, name: m.name })) : [],
         chat: [...chat].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)),

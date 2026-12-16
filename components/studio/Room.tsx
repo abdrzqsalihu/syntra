@@ -1,8 +1,7 @@
 "use client";
 
-import { CallingState, PaginatedGridLayout, SpeakerLayout, useCall, useCallStateHooks } from "@stream-io/video-react-sdk";
+import { CallingState, ParticipantsAudio, useCall, useCallStateHooks } from "@stream-io/video-react-sdk";
 import { Copy, LogOut, MessageSquare, MoreHorizontal, NotebookPen, PanelRightClose, PanelRightOpen, Settings2, Users } from "lucide-react";
-import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { BrandTile, DotMark } from "@/components/brand/DotMark";
@@ -33,8 +32,12 @@ import {
   type PanelTab,
 } from "./Console";
 import EndScreen from "./EndScreen";
+import { useMeetingInfo } from "./MeetingContext";
 import KnockBanner from "./KnockBanner";
 import { ConsoleKey } from "./StudioChrome";
+import { ChatProvider, useChat } from "./ChatState";
+import CallLayout, { LAYOUT_KEY, LAYOUTS, type LayoutId } from "./Layouts";
+import MessageToasts from "./MessageToasts";
 import StudioPanel from "./StudioPanel";
 
 const PANEL_W = 380;
@@ -44,16 +47,39 @@ const PANEL_W = 380;
  * a grouped control bar underneath, and a right column with people, chat
  * and notes that folds away when you want the stage to yourself.
  */
-export default function Room({ guest = false }: { guest?: boolean }) {
+export default function Room(props: { guest?: boolean }) {
+  // Chat state lives above the room so the panel, badges and toasts share one source.
+  return (
+    <ChatProvider>
+      <RoomInner {...props} />
+    </ChatProvider>
+  );
+}
+
+function RoomInner({ guest = false }: { guest?: boolean }) {
   const call = useCall();
   const { toast } = useToast();
-  const searchParams = useSearchParams();
-  const isPersonal = !!searchParams.get("personal");
+  const { isPersonal, link } = useMeetingInfo();
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const now = useNow(1000);
   const copyInvite = useCopyInvite();
 
-  const [layout, setLayout] = useState<CallLayoutType>("speaker-left");
+  // Gallery by default: nobody dominates the stage unless you choose a layout that does.
+  const [layout, setLayoutState] = useState<LayoutId>(() => {
+    try {
+      const v = localStorage.getItem(LAYOUT_KEY) as LayoutId | null;
+      return v && LAYOUTS.some((l) => l.id === v) ? v : "gallery";
+    } catch {
+      return "gallery";
+    }
+  });
+  const setLayout = (l: CallLayoutType) => {
+    setLayoutState(l);
+    try {
+      localStorage.setItem(LAYOUT_KEY, l);
+    } catch {}
+  };
+  const { unread } = useChat();
   const [panel, setPanel] = useState<PanelTab | null>(null);
   const [panelOpenDesktop, setPanelOpenDesktop] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -62,7 +88,8 @@ export default function Room({ guest = false }: { guest?: boolean }) {
   const [endedForAll, setEndedForAll] = useState(false);
   const [ticker, setTicker] = useState<{ id: number; text: string } | null>(null);
 
-  const { useCallCallingState, useCallCustomData, useIsCallRecordingInProgress, useParticipantCount, useParticipants, useCallSession, useCallEndedAt } = useCallStateHooks();
+  const { useCallCallingState, useCallCustomData, useIsCallRecordingInProgress, useParticipantCount, useParticipants, useRemoteParticipants, useCallSession, useCallEndedAt } = useCallStateHooks();
+  const remoteParticipants = useRemoteParticipants();
   const callingState = useCallCallingState();
   const custom = useCallCustomData();
   const isRecording = useIsCallRecordingInProgress();
@@ -200,14 +227,15 @@ export default function Room({ guest = false }: { guest?: boolean }) {
   const startedAt = session?.started_at ? new Date(session.started_at).getTime() : joinedAt.current;
   const elapsed = now ? (now.getTime() - startedAt) / 1000 : 0;
   const recElapsed = now && recStart.current ? (now.getTime() - recStart.current) / 1000 : 0;
-  const showNotes = !guest;
-  const url = typeof window !== "undefined" ? `${window.location.origin}/meeting/${call?.id}` : "";
-
-  const renderLayout = () => {
-    if (layout === "grid") return <PaginatedGridLayout />;
-    if (!isDesktop) return <SpeakerLayout participantsBarPosition="bottom" />;
-    return <SpeakerLayout participantsBarPosition={layout === "speaker-right" ? "left" : "right"} />;
+  // Everyone gets the Notes tab; the server decides what each person may read.
+  const showNotes = true;
+  const openChat = () => {
+    setTab("chat");
+    if (isDesktop) setPanelOpenDesktop(true);
+    else setPanel("chat");
   };
+  const url = link;
+
 
   return (
     <section className="surface-studio flex h-dvh w-full flex-col gap-3 overflow-hidden bg-canvas p-3 text-content" aria-label={title}>
@@ -265,7 +293,12 @@ export default function Room({ guest = false }: { guest?: boolean }) {
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-panel bg-sheet p-2 ring-1 ring-inset ring-hairline">
             <KnockBanner />
-            <div className="h-full">{renderLayout()}</div>
+            {/* One audio element per remote person, independent of what's on screen. */}
+            <ParticipantsAudio participants={remoteParticipants} />
+            <div className="h-full">
+              <CallLayout layout={layout} />
+            </div>
+            <MessageToasts meetingTitle={title} onOpenChat={openChat} />
             {participantCount <= 1 && (
               <div ref={alone} className="pointer-events-none absolute inset-x-0 bottom-5 z-10 flex justify-center px-3">
                 <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-float py-1.5 pl-4 pr-1.5 ring-1 ring-hairline-strong">
@@ -289,7 +322,7 @@ export default function Room({ guest = false }: { guest?: boolean }) {
               <ConsoleKey compact legend="People" label="People" tone={panel === "people" ? "on" : "idle"} badge={participantCount} onClick={() => openTab("people")}>
                 <Users />
               </ConsoleKey>
-              <ConsoleKey compact legend="More" label="More" onClick={() => setMoreOpen(true)}>
+              <ConsoleKey compact legend="More" label={unread.length ? `More, ${unread.length} unread messages` : "More"} badge={unread.length ? (unread.length > 9 ? "9+" : unread.length) : undefined} onClick={() => setMoreOpen(true)}>
                 <MoreHorizontal />
               </ConsoleKey>
               <LeaveKey isPersonal={isPersonal} onLeave={leave} onEnd={endForAll} compact />
@@ -310,7 +343,7 @@ export default function Room({ guest = false }: { guest?: boolean }) {
               </div>
               <div className="flex items-start justify-end gap-2">
                 <ReactKey />
-                <ConsoleKey legend="Chat" label="Chat" tone={panelOpenDesktop && tab === "chat" ? "on" : "idle"} onClick={() => openTab("chat")}>
+                <ConsoleKey legend="Chat" label={unread.length ? `Chat, ${unread.length} unread` : "Chat"} tone={panelOpenDesktop && tab === "chat" ? "on" : "idle"} badge={unread.length ? (unread.length > 9 ? "9+" : unread.length) : undefined} onClick={() => openTab("chat")}>
                   <MessageSquare />
                 </ConsoleKey>
                 {showNotes && (
@@ -331,7 +364,7 @@ export default function Room({ guest = false }: { guest?: boolean }) {
         {isDesktop && (
           <aside ref={aside} className="h-full shrink-0 overflow-hidden" style={{ width: PANEL_W, marginLeft: 12 }} aria-label="Side panel">
             <div className="flex h-full flex-col overflow-hidden rounded-panel bg-sheet ring-1 ring-inset ring-hairline" style={{ width: PANEL_W }}>
-              <StudioPanel tab={tab} onTab={setTab} onClose={() => setPanelOpenDesktop(false)} showNotes={showNotes} participantCount={participantCount} />
+              {panelOpenDesktop && <StudioPanel tab={tab} onTab={setTab} onClose={() => setPanelOpenDesktop(false)} showNotes={showNotes} participantCount={participantCount} />}
             </div>
           </aside>
         )}

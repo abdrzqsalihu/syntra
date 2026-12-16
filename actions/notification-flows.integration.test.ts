@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { createNotificationOnce } from "@/actions/notifications.actions";
+import { createNotificationOnce } from "@/lib/notify";
 import { db } from "@/lib/db";
 import { auditLog, emailLog, invitations, meetings, notifications, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { sendTransactionalEmail } from "@/lib/email/resend";

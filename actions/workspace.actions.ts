@@ -7,8 +7,9 @@ import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import { createNotificationFor } from "@/actions/notifications.actions";
+import { createNotificationFor } from "@/lib/notify";
 import { describeAuditEntry } from "@/lib/activity-labels";
+import { memberCanReadNotes } from "@/lib/notes-access";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/client";
@@ -678,9 +679,13 @@ export async function getWorkspaceActivity(workspaceId: string): Promise<ActionR
           body: notes.body,
           authorName: users.name,
           at: notes.createdAt,
+          createdBy: meetings.createdBy,
+          notesVisibility: meetings.notesVisibility,
+          notesAccess: meetings.notesAccess,
         })
         .from(notes)
         .innerJoin(users, eq(users.id, notes.authorId))
+        .innerJoin(meetings, eq(meetings.id, notes.meetingId))
         .where(and(eq(notes.workspaceId, workspaceId), eq(notes.status, "published")))
         .limit(20),
       db
@@ -709,7 +714,8 @@ export async function getWorkspaceActivity(workspaceId: string): Promise<ActionR
 
     const items: ActivityItem[] = [
       ...meetingRows.map((m) => ({ kind: "meeting" as const, id: m.id, title: m.title, at: m.ended ?? m.at ?? m.created })),
-      ...noteRows.map((n) => ({
+      // Notes from meetings whose notes are restricted only appear for the people allowed to read them.
+      ...noteRows.filter((n) => memberCanReadNotes(n, user.id)).map((n) => ({
         kind: (n.type === "decision" ? "decision" : "note") as "decision" | "note",
         id: n.id,
         meetingId: n.meetingId,

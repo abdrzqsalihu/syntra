@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, isNull, lt, notExists, or } from "drizzle-orm";
 
-import { createNotificationOnce } from "@/actions/notifications.actions";
+import { createNotificationOnce } from "@/lib/notify";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, users, workspaces } from "@/lib/db/schema";
 import { shouldSendMeetingEmails } from "@/lib/email/preferences";
@@ -29,8 +29,9 @@ async function recipientFor(meeting: { createdBy: string }): Promise<string[]> {
   return [meeting.createdBy];
 }
 
-function meetingUrl(meetingId: string): string {
-  return `${process.env.NEXT_PUBLIC_BASE_URL}/meeting/${meetingId}`;
+/** The short join link (/meeting/abc-defg-hij); falls back to the id for meetings that predate codes (it still resolves). */
+function meetingUrl(meeting: { id: string; code: string | null }): string {
+  return `${process.env.NEXT_PUBLIC_BASE_URL}/meeting/${meeting.code ?? meeting.id}`;
 }
 
 async function workspaceName(tx: Database, workspaceId: string | null): Promise<string | null> {
@@ -87,7 +88,8 @@ export async function processDueMeetingReminders(): Promise<{ processed: number 
         meetingTitle: meeting.title,
         scheduledAt: meeting.scheduledAt.toISOString(),
         workspaceName: wsName,
-        meetingUrl: meetingUrl(meeting.id),
+        meetingUrl: meetingUrl(meeting),
+        meetingId: meeting.id,
       };
       const dedupeKey = `reminder:${meeting.id}:${meeting.scheduledAt.toISOString()}`;
 
@@ -188,7 +190,8 @@ export async function processMissedMeetings(): Promise<{ processed: number }> {
         meetingTitle: meeting.title,
         scheduledAt: meeting.scheduledAt.toISOString(),
         workspaceName: wsName,
-        meetingUrl: meetingUrl(meeting.id),
+        meetingUrl: meetingUrl(meeting),
+        meetingId: meeting.id,
       };
       const dedupeKey = `missed:${meeting.id}:${meeting.scheduledAt.toISOString()}`;
 

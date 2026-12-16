@@ -2,7 +2,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
-import { createNotificationOnce } from "@/actions/notifications.actions";
+import { createNotificationOnce } from "@/lib/notify";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, processedWebhookEvents, recordings, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { shouldSendMeetingEmails } from "@/lib/email/preferences";
@@ -258,10 +258,9 @@ async function notifyRecordingReady(meetingId: string, streamRecordingId: string
     recipientIds = [meeting.createdBy];
   }
 
-  const meetingLink = meeting.workspaceId
-    ? `${process.env.NEXT_PUBLIC_BASE_URL}/workspaces/${meeting.workspaceId}/meetings/${meeting.id}`
-    : `${process.env.NEXT_PUBLIC_BASE_URL}/meeting/${meeting.id}`;
-  const payload = { meetingTitle: meeting.title, workspaceName: wsName, meetingUrl: meetingLink };
+  // The recording lives on the meeting's record page (personal or workspace alike).
+  const meetingLink = `${process.env.NEXT_PUBLIC_BASE_URL}/meetings/${meeting.id}`;
+  const payload = { meetingTitle: meeting.title, workspaceName: wsName, meetingUrl: meetingLink, meetingId: meeting.id };
 
   for (const userId of recipientIds) {
     const dedupeKey = `recording:${streamRecordingId}:${userId}`;

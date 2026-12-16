@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { dur, ease, gsap, prefersReducedMotion, pulse, useEntrance } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
+import { useMeetingInfo } from "./MeetingContext";
 import MicLevel from "./MicLevel";
 import { StudioFrame, StudioHeader } from "./StudioChrome";
 
@@ -43,6 +44,7 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
   const call = useCall();
   const { user } = useUser();
   const { toast } = useToast();
+  const { link } = useMeetingInfo();
   const [joining, setJoining] = useState(false);
   const [devices, setDevices] = useState(false);
   const joinedRef = useRef(false);
@@ -115,7 +117,7 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
   };
 
   const copyLink = async () => {
-    await navigator.clipboard.writeText(`${window.location.origin}/meeting/${call.id}`);
+    await navigator.clipboard.writeText(link);
     pulse(copyRef.current);
     toast({ title: "Invite link copied" });
   };

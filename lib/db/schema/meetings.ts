@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -45,9 +46,22 @@ export const meetings = pgTable(
     // separate reset step needed anywhere a reschedule might happen.
     reminderSentForScheduledAt: timestamp("reminder_sent_for_scheduled_at", { withTimezone: true }),
     missedNotifiedForScheduledAt: timestamp("missed_notified_for_scheduled_at", { withTimezone: true }),
+    // Short public meeting code ("abc-defg-hij") used in links instead of the
+    // Stream call id. Nullable so meetings created before codes existed get one
+    // lazily the first time a link is built (lib/meeting-code.ts).
+    code: text("code"),
+    // Who can read this meeting's notes and decisions -- independent of
+    // workspace roles and of meeting-admin rights:
+    //   everyone  anyone with access to the meeting (default, the old behaviour)
+    //   selected  the host plus the Stream user ids in notesAccess
+    //   host      the creator only
+    notesVisibility: text("notes_visibility").$type<"everyone" | "selected" | "host">().notNull().default("everyone"),
+    // Stream user ids (Clerk ids for members, guest ids for guests) allowed when notesVisibility = "selected".
+    notesAccess: jsonb("notes_access").$type<string[]>().notNull().default([]),
   },
   (t) => [
     index("meetings_workspace_id_idx").on(t.workspaceId),
+    uniqueIndex("meetings_code_idx").on(t.code),
     index("meetings_created_by_idx").on(t.createdBy),
     index("meetings_scheduled_at_idx").on(t.scheduledAt),
   ]

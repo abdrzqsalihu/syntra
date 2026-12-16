@@ -4,6 +4,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { and, asc, count, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
+import { memberCanReadNotes } from "@/lib/notes-access";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, notes, recordings, tasks, workspaceMembers, workspaces } from "@/lib/db/schema";
 
@@ -19,6 +20,8 @@ export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: "inter
 
 export type MyMeeting = {
   id: string;
+  /** Short public code for links; null for meetings created before codes existed (their id link still resolves). */
+  code: string | null;
   title: string;
   workspaceId: string | null;
   workspaceName: string | null;
@@ -102,6 +105,9 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
         endedAt: meetings.endedAt,
         cancelledAt: meetings.cancelledAt,
         createdBy: meetings.createdBy,
+        code: meetings.code,
+        notesVisibility: meetings.notesVisibility,
+        notesAccess: meetings.notesAccess,
       })
       .from(meetings)
       .where(and(eq(meetings.isPersonalRoom, false), visibleMeetings(user.id, spaces.map((w) => w.id))))
@@ -110,6 +116,9 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
 
     const ids = rows.map((r) => r.id);
     if (ids.length === 0) return { ok: true, data: [] };
+    // Decisions are notes: only count and quote them where this user may read the notes.
+    const readable = rows.filter((r) => memberCanReadNotes(r, user.id)).map((r) => r.id);
+    const noteIds = readable.length ? readable : ["__none__"];
 
     const [participantRows, recordingRows, decisionCountRows, taskRows, decisionRows] = await Promise.all([
       db
@@ -125,7 +134,7 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
       db
         .select({ meetingId: notes.meetingId, n: count() })
         .from(notes)
-        .where(and(inArray(notes.meetingId, ids), eq(notes.type, "decision"), eq(notes.status, "published")))
+        .where(and(inArray(notes.meetingId, noteIds), eq(notes.type, "decision"), eq(notes.status, "published")))
         .groupBy(notes.meetingId),
       db
         .select({ meetingId: tasks.meetingId, n: count() })
@@ -135,7 +144,7 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
       db
         .select({ meetingId: notes.meetingId, body: notes.body })
         .from(notes)
-        .where(and(inArray(notes.meetingId, ids), eq(notes.type, "decision"), eq(notes.status, "published")))
+        .where(and(inArray(notes.meetingId, noteIds), eq(notes.type, "decision"), eq(notes.status, "published")))
         .orderBy(desc(notes.createdAt))
         .limit(200),
     ]);
@@ -151,6 +160,7 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
       ok: true,
       data: rows.map((r) => ({
         id: r.id,
+        code: r.code,
         title: r.title,
         workspaceId: r.workspaceId,
         workspaceName: r.workspaceId ? nameOf.get(r.workspaceId) ?? null : null,

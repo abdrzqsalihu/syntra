@@ -7,7 +7,11 @@ import {
   ensurePersonalRoomFor,
   getAccessFor,
   requestToJoinFor,
+  meetingRoleFor,
+  muteInMeetingFor,
+  removeFromMeetingFor,
   respondToRequestFor,
+  setCohostFor,
   type MeetingAccess,
   type MeetingUser,
 } from "@/lib/meetingAccess";
@@ -16,6 +20,7 @@ import { eq } from "drizzle-orm";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { meetings } from "@/lib/db/schema";
+import { ensureMeetingCode } from "@/lib/meeting-code";
 import { getWorkspaceMembership, requireWorkspaceRole, WorkspaceAccessError } from "@/lib/workspace-access";
 
 // Server actions: the signed-in Clerk user is the only identity these ever act as.
@@ -50,7 +55,9 @@ export async function createMeeting(input: { description?: string; startsAt?: st
       createdBy: user.id,
     })
     .onConflictDoNothing();
-  return id;
+  // The short public code ("abc-defg-hij") that every link uses.
+  const code = (await ensureMeetingCode(id)) ?? id;
+  return { id, code };
 }
 
 /**
@@ -80,7 +87,9 @@ export async function ensurePersonalRoom() {
     .insert(meetings)
     .values({ id, title: "Personal room", createdBy: user.id, isPersonalRoom: true })
     .onConflictDoNothing();
-  return id;
+  // Permanent: the personal room keeps the same code forever.
+  const code = (await ensureMeetingCode(id)) ?? id;
+  return { id, code };
 }
 
 export async function getMeetingAccess(callId: string): Promise<MeetingAccess> {
@@ -97,4 +106,25 @@ export async function cancelJoinRequest(callId: string) {
 
 export async function respondToJoinRequest(callId: string, guestId: string, allow: boolean) {
   return respondToRequestFor(await requireUser(), callId, guestId, allow);
+}
+
+// ——— Meeting-level administration (this call only; never workspace roles) ———
+
+export async function getMyMeetingRole(callId: string) {
+  return meetingRoleFor(await requireUser(), callId);
+}
+
+/** Host only: appoint (makeAdmin = true) or revoke a meeting admin. */
+export async function setMeetingAdmin(callId: string, targetId: string, makeAdmin: boolean) {
+  return setCohostFor(await requireUser(), callId, targetId, makeAdmin);
+}
+
+/** Host or meeting admin: remove someone from this call. */
+export async function removeFromMeeting(callId: string, targetId: string) {
+  return removeFromMeetingFor(await requireUser(), callId, targetId);
+}
+
+/** Host or meeting admin: mute one person, or "all". */
+export async function muteInMeeting(callId: string, targetId: string | "all") {
+  return muteInMeetingFor(await requireUser(), callId, targetId);
 }

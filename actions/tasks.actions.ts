@@ -4,7 +4,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createNotificationFor } from "@/actions/notifications.actions";
+import { createNotificationFor } from "@/lib/notify";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { tasks, users, workspaceMembers } from "@/lib/db/schema";

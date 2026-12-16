@@ -40,7 +40,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
   const [time, setTime] = useState("");
   const [where, setWhere] = useState<string>(PERSONAL);
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ id: string; when: Date; title: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; code: string; when: Date; title: string } | null>(null);
   const done = useRef<HTMLDivElement>(null);
   const copyBtn = useRef<HTMLButtonElement>(null);
 
@@ -71,8 +71,8 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
     setBusy(true);
     try {
       const finalTitle = title.trim() || "Untitled meeting";
-      const id = await createMeeting({ description: finalTitle, startsAt: when.toISOString(), workspaceId: where === PERSONAL ? undefined : where });
-      setCreated({ id, when, title: finalTitle });
+      const { id, code } = await createMeeting({ description: finalTitle, startsAt: when.toISOString(), workspaceId: where === PERSONAL ? undefined : where });
+      setCreated({ id, code, when, title: finalTitle });
     } catch (err) {
       console.error(err);
       toast({ title: "Couldn't schedule that meeting", description: "Try again in a moment.", variant: "destructive" });
@@ -83,7 +83,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
 
   const copy = async () => {
     if (!created) return;
-    await navigator.clipboard.writeText(meetingUrl(created.id));
+    await navigator.clipboard.writeText(meetingUrl(created.code));
     pulse(copyBtn.current);
     toast({ title: "Invite link copied" });
   };
@@ -216,7 +216,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
               </SheetDescription>
             </div>
             <div data-step className="mx-6 flex items-center gap-2 rounded-full bg-sunken py-1.5 pl-4 pr-1.5 ring-1 ring-inset ring-hairline">
-              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-content-2">{meetingUrl(created.id).replace(/^https?:\/\//, "")}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-content-2">{meetingUrl(created.code).replace(/^https?:\/\//, "")}</span>
               <button ref={copyBtn} onClick={copy} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-signal px-4 text-[12.5px] font-bold text-signal-on">
                 <Copy className="h-3.5 w-3.5" /> Copy
               </button>
