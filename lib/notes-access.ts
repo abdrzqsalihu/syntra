@@ -77,7 +77,7 @@ export async function notesPermissions(meeting: MeetingAcl, viewer: NotesViewer)
 }
 
 /** People who can be granted access: everyone who attended or is on the call, minus the host. */
-export async function notesCandidates(meeting: MeetingAcl, streamMembers: { user_id: string; role: string; user?: { name?: string } }[]) {
+export async function notesCandidates(meeting: MeetingAcl, streamMembers: { user_id: string; role?: string; user?: { name?: string } }[]) {
   const attended = await db
     .select({ userId: meetingParticipants.userId, guestId: meetingParticipants.guestId, userName: users.name, guestName: guests.name })
     .from(meetingParticipants)

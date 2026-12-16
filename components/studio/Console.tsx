@@ -188,7 +188,7 @@ export function useCopyInvite() {
   const { toast } = useToast();
   return async () => {
     await navigator.clipboard.writeText(link);
-    toast({ title: "Invite link copied", description: link.replace(/^https?:///, "") });
+    toast({ title: "Invite link copied", description: link.replace(/^https?:\/\//, "") });
   };
 }
 
