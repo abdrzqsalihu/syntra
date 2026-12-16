@@ -17,7 +17,7 @@ import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
 
 const KIND: Record<ActivityItem["kind"], { label: string; icon: typeof Video; tone: string }> = {
-  meeting: { label: "Meeting", icon: Video, tone: "bg-signal/15 text-signal" },
+  meeting: { label: "Meeting", icon: Video, tone: "bg-tile text-content-2 ring-1 ring-inset ring-hairline" },
   decision: { label: "Decision", icon: Gavel, tone: "bg-gold text-gold-on" },
   note: { label: "Note", icon: NotebookPen, tone: "bg-tile text-content-2" },
   task: { label: "Task", icon: CheckSquare, tone: "bg-warn/15 text-warn" },

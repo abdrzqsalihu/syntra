@@ -46,7 +46,7 @@ export default function WorkspaceMasthead({ id, name, role }: { id: string; name
   }, [pathname]);
 
   return (
-    <Panel className="tone-signal mb-5 overflow-hidden p-5 sm:p-6">
+    <Panel className="mb-5 overflow-hidden p-5 sm:p-6">
       <SyncWorkspaceContext id={id} />
       <div className="flex flex-wrap items-center gap-4">
         <WorkspaceGlyph name={name} size={56} />

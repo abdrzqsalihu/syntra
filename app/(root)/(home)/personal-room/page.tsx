@@ -64,7 +64,7 @@ export default function PersonalRoomPage() {
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Panel data-enter className="p-2">
-          <div ref={stage} className="surface-studio tone-signal group relative flex aspect-[16/9] min-h-[320px] flex-col overflow-hidden rounded-[18px] bg-canvas p-6 sm:p-8">
+          <div ref={stage} className="surface-studio group relative flex aspect-[16/9] min-h-[320px] flex-col overflow-hidden rounded-[18px] bg-canvas p-6 sm:p-8">
             <div className="relative flex items-center justify-between">
               <Pill tone="ok">
                 <span className="h-1.5 w-1.5 rounded-full bg-ok" /> Always open

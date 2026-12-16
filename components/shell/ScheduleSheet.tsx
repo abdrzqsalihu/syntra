@@ -182,7 +182,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
                 </Select>
               </div>
 
-              <div className={cn("flex items-center gap-3 rounded-2xl p-4 ring-1 ring-inset", inPast ? "bg-danger/10 ring-danger/30" : "bg-signal/10 ring-signal/25")}>
+              <div className={cn("flex items-center gap-3 rounded-2xl p-4 ring-1 ring-inset", inPast ? "bg-danger/10 ring-danger/30" : "bg-sunken ring-hairline")}>
                 <WorkspaceGlyph name={wsName} size={36} />
                 <div className="min-w-0 flex-1" aria-live="polite">
                   <p className="truncate text-[13.5px] font-bold text-content">{title.trim() || "Untitled meeting"}</p>

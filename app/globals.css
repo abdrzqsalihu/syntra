@@ -8,7 +8,7 @@
 }
 
 /* ================= Syntra surface tokens =================
-   Graphite and forest, with one emerald accent. Depth comes only from
+   Neutral graphite and charcoal, with emerald as the one accent. Depth comes only from
    surface tone and borders -- there are no shadows anywhere.
    canvas = the floor, sheet = panels, sunken = wells inside panels,
    tile = raised controls, float = menus/popovers that sit above panels.
@@ -17,16 +17,16 @@
    Space-separated RGB for alpha. */
 :root {
   color-scheme: dark;
-  --sy-canvas: 23 27 25;
-  --sy-sheet: 31 39 35;
-  --sy-sunken: 20 24 22;
-  --sy-tile: 40 50 45;
-  --sy-float: 37 47 42;
-  --sy-hairline: 46 56 51;
-  --sy-hairline-strong: 64 77 70;
-  --sy-content: 237 242 239;
-  --sy-content-2: 170 182 175;
-  --sy-content-3: 118 131 124;
+  --sy-canvas: 17 18 19;
+  --sy-sheet: 26 27 29;
+  --sy-sunken: 20 21 22;
+  --sy-tile: 35 36 39;
+  --sy-float: 34 35 38;
+  --sy-hairline: 41 42 45;
+  --sy-hairline-strong: 58 60 64;
+  --sy-content: 237 238 240;
+  --sy-content-2: 167 169 174;
+  --sy-content-3: 116 118 124;
   --sy-signal: 22 168 120;
   --sy-signal-soft: 24 61 48;
   --sy-on-signal: 5 28 19;
@@ -37,8 +37,8 @@
   --sy-danger: 228 92 89;
   --sy-ok: 76 192 146;
   --sy-warn: 226 146 72;
-  --scrollbar-thumb: rgb(237 242 239 / 0.14);
-  --scrollbar-thumb-hover: rgb(237 242 239 / 0.26);
+  --scrollbar-thumb: rgb(237 238 240 / 0.14);
+  --scrollbar-thumb-hover: rgb(237 238 240 / 0.26);
 }
 
 /* Light: warm stone floor, near-white panels, deep forest accent, graphite-forest sidebar island. */
@@ -95,20 +95,20 @@
   }
 }
 
-/* Dark graphite-forest tokens shared by the room and the sidebar island. */
+/* Dark graphite tokens shared by the room and the sidebar island. */
 .surface-studio,
 .surface-dark {
   color-scheme: dark;
-  --sy-canvas: 23 27 25;
-  --sy-sheet: 31 39 35;
-  --sy-sunken: 20 24 22;
-  --sy-tile: 40 50 45;
-  --sy-float: 37 47 42;
-  --sy-hairline: 46 56 51;
-  --sy-hairline-strong: 64 77 70;
-  --sy-content: 237 242 239;
-  --sy-content-2: 170 182 175;
-  --sy-content-3: 118 131 124;
+  --sy-canvas: 17 18 19;
+  --sy-sheet: 26 27 29;
+  --sy-sunken: 20 21 22;
+  --sy-tile: 35 36 39;
+  --sy-float: 34 35 38;
+  --sy-hairline: 41 42 45;
+  --sy-hairline-strong: 58 60 64;
+  --sy-content: 237 238 240;
+  --sy-content-2: 167 169 174;
+  --sy-content-3: 116 118 124;
   --sy-signal: 22 168 120;
   --sy-signal-soft: 24 61 48;
   --sy-on-signal: 5 28 19;
@@ -119,32 +119,32 @@
   --sy-danger: 228 92 89;
   --sy-ok: 76 192 146;
   --sy-warn: 226 146 72;
-  --scrollbar-thumb: rgb(237 242 239 / 0.14);
-  --scrollbar-thumb-hover: rgb(237 242 239 / 0.26);
+  --scrollbar-thumb: rgb(237 238 240 / 0.14);
+  --scrollbar-thumb-hover: rgb(237 238 240 / 0.26);
 }
 
 /* The room sits a step deeper than the app, so video reads brightest. */
 .surface-studio {
-  --sy-canvas: 17 21 19;
-  --sy-sheet: 26 32 29;
-  --sy-sunken: 14 17 15;
+  --sy-canvas: 13 14 15;
+  --sy-sheet: 22 23 25;
+  --sy-sunken: 11 12 13;
   background-color: rgb(var(--sy-canvas));
   color: rgb(var(--sy-content));
 }
 
-/* In Light theme the island is graphite-forest, a deliberate dark block on the stone floor. */
+/* In Light theme the island is graphite, a deliberate dark block on the stone floor. */
 :root[data-theme="light"] .surface-dark {
-  --sy-sheet: 29 36 32;
-  --sy-tile: 41 50 45;
-  --sy-sunken: 22 27 24;
-  --sy-hairline: 47 57 52;
+  --sy-sheet: 27 28 30;
+  --sy-tile: 39 40 43;
+  --sy-sunken: 21 22 24;
+  --sy-hairline: 45 46 50;
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] .surface-dark {
-    --sy-sheet: 29 36 32;
-    --sy-tile: 41 50 45;
-    --sy-sunken: 22 27 24;
-    --sy-hairline: 47 57 52;
+    --sy-sheet: 27 28 30;
+    --sy-tile: 39 40 43;
+    --sy-sunken: 21 22 24;
+    --sy-hairline: 45 46 50;
   }
 }
 
@@ -158,8 +158,8 @@
  */
 .tone-signal {
   background-image:
-    radial-gradient(rgb(var(--sy-content) / 0.07) 1px, transparent 1.2px),
-    linear-gradient(150deg, rgb(var(--sy-signal) / 0.16), rgb(var(--sy-signal) / 0.04) 50%, transparent 75%);
+    radial-gradient(rgb(var(--sy-content) / 0.05) 1px, transparent 1.2px),
+    linear-gradient(150deg, rgb(var(--sy-signal) / 0.11), rgb(var(--sy-signal) / 0.03) 45%, transparent 70%);
   background-size: 16px 16px, 100% 100%;
 }
 .tone-danger {
@@ -378,14 +378,14 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   font-family: var(--font-sans), system-ui, sans-serif;
   --str-video__primary-color: #16A878;
   --str-video__secondary-color: #a7dcc2;
-  --str-video__text-color1: #edf2ef;
-  --str-video__text-color2: rgb(237 242 239 / 0.66);
-  --str-video__text-color3: rgb(237 242 239 / 0.44);
-  --str-video__background-color0: #111513;
-  --str-video__background-color1: #1a201d;
-  --str-video__background-color2: #1f2723;
-  --str-video__background-color4: #111513;
-  --str-video__background-color5: #1f2723;
+  --str-video__text-color1: #edeef0;
+  --str-video__text-color2: rgb(237 238 240 / 0.66);
+  --str-video__text-color3: rgb(237 238 240 / 0.44);
+  --str-video__background-color0: #0d0e0f;
+  --str-video__background-color1: #18191b;
+  --str-video__background-color2: #1e1f22;
+  --str-video__background-color4: #0d0e0f;
+  --str-video__background-color5: #1e1f22;
   --str-video__danger-color: #e45c59;
   --str-video__border-radius-sm: 8px;
   --str-video__border-radius-md: 12px;
@@ -395,7 +395,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 /* Tiles: no border, the face is the object. The speaker gets the one emerald ring in the room. */
 .syntra-call .str-video__participant-view {
   border-radius: 16px;
-  background: #1f2723;
+  background: #1e1f22;
   border: 0;
   overflow: hidden;
   transition: outline-color 260ms cubic-bezier(.2,.8,.2,1);
@@ -412,14 +412,14 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   to { opacity: 1; transform: none; }
 }
 .syntra-call .str-video__video-placeholder {
-  background: radial-gradient(120% 90% at 50% 40%, #28322d 0%, #1f2723 60%, #1a201d 100%);
+  background: radial-gradient(120% 90% at 50% 40%, #28292c 0%, #1e1f22 60%, #18191b 100%);
 }
 .syntra-call .str-video__participant-details {
   left: 10px;
   bottom: 8px;
   padding: 0;
   background: none;
-  color: #edf2ef;
+  color: #edeef0;
   font-size: 12px;
   font-weight: 500;
 }
@@ -429,7 +429,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   background: none;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgb(17 21 19 / 0.72);
+  background: rgb(13 14 15 / 0.72);
 }
 .syntra-call .str-video__participant-view::after {
   content: "";
@@ -614,16 +614,16 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 
 /* Avatars (camera off): a quiet raised disc; emerald is reserved for the speaker ring */
 .syntra-call .str-video__avatar--initials-fallback {
-  background-color: #2e3833;
+  background-color: #2e2f33;
   border: 1px solid rgb(255 255 255 / 0.08);
-  color: #edf2ef;
+  color: #edeef0;
   font-weight: 600;
 }
 
 .syntra-call .str-video__video-placeholder .str-video__video-placeholder__initials-fallback {
-  background-color: #2e3833;
+  background-color: #2e2f33;
   border: 1px solid rgb(255 255 255 / 0.08);
-  color: #edf2ef;
+  color: #edeef0;
 }
 @media (max-width: 767px) {
   .syntra-call .str-video__speaker-layout--variant-bottom .str-video__speaker-layout__participants-bar .str-video__video-placeholder__initials-fallback,
@@ -653,7 +653,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   border: 0;
   border-radius: 0;
   padding: 0;
-  color: #edf2ef;
+  color: #edeef0;
   height: 100%;
 }
 .syntra-call .str-video__participant-list-header {
@@ -694,12 +694,12 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(237 242 239 / 0.42);
+  color: rgb(237 238 240 / 0.42);
   padding-bottom: 0;
   margin-bottom: 8px;
 }
 .syntra-call .str-video__dropdown-selected {
-  background: #1a201d;
+  background: #18191b;
   border: 1px solid rgb(255 255 255 / 0.09);
   border-radius: 8px;
   min-height: 40px;

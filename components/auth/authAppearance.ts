@@ -12,12 +12,12 @@ type Appearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 export const authAppearance: Appearance = {
   variables: {
     colorPrimary: "#16A878",
-    colorBackground: "#1F2723",
-    colorText: "#EDF2EF",
-    colorTextSecondary: "rgba(237,242,239,0.64)",
-    colorInputBackground: "#141816",
-    colorInputText: "#EDF2EF",
-    colorNeutral: "#EDF2EF",
+    colorBackground: "#1A1B1D",
+    colorText: "#EDEEF0",
+    colorTextSecondary: "rgba(237,238,240,0.64)",
+    colorInputBackground: "#141516",
+    colorInputText: "#EDEEF0",
+    colorNeutral: "#EDEEF0",
     colorDanger: "#E45C59",
     borderRadius: "0.875rem",
     fontFamily: "var(--font-sans), system-ui, sans-serif",
