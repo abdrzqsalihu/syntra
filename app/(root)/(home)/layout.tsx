@@ -7,6 +7,10 @@ import AppShell from "@/components/shell/AppShell";
 import ShellProvider from "@/components/shell/ShellProvider";
 import { deriveMeetingStatus } from "@/lib/meeting-status";
 
+// Every page here is per-user (Clerk session), so never attempt static prerendering --
+// otherwise the actions' try/catch logs Next's dynamic-usage bailout as an error at build time.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: { default: "Syntra", template: "%s · Syntra" },
   description: "Meet, record, and keep what every meeting decided, in one place.",

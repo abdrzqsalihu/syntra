@@ -25,7 +25,7 @@ export default function ActivityChart({ meetings, now }: { meetings: MyMeeting[]
     for (const m of meetings) {
       if (!m.startedAt) continue;
       const s = new Date(m.startedAt).getTime();
-      const idx = Math.floor((startOfDay(s).getTime() - start) / 86_400_000);
+      const idx = Math.floor((startOfDay(new Date(s)).getTime() - start) / 86_400_000);
       if (idx < 0 || idx >= range) continue;
       const e = m.endedAt ? new Date(m.endedAt).getTime() : now.getTime();
       out[idx].minutes += Math.max(0, (e - s) / 60_000);

@@ -52,7 +52,8 @@ export function prefersReducedMotion() {
  *  - [data-rule] hairlines draw from left to right
  * With reduced motion, everything is simply shown.
  */
-export function useEntrance<T extends HTMLElement = HTMLDivElement>(deps: unknown[] = []): RefObject<T | null> {
+// Returns RefObject<T> (not T | null): with @types/react 18 that is what useRef<T>(null) yields and what JSX ref props accept.
+export function useEntrance<T extends HTMLElement = HTMLDivElement>(deps: unknown[] = []): RefObject<T> {
   const scope = useRef<T>(null);
 
   useGSAP(
