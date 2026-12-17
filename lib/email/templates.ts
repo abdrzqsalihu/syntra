@@ -1,15 +1,17 @@
 /**
  * Plain template functions, not a template-engine dependency -- Resend just
  * wants a subject/html/text triple. Kept visually consistent with Syntra's
- * monochrome identity (dark surface, single violet accent) but with safe,
+ * Violet & Periwinkle identity (Ink/Slate surface, single Electric Violet accent) but with safe,
  * inline-styled, table-free markup that renders correctly in Gmail/Outlook.
  */
 
-const ACCENT = "#CB3CFF";
-const BG = "#0A0212";
-const SURFACE = "#14061D";
-const TEXT = "#ffffff";
-const MUTED = "rgba(255,255,255,0.65)";
+const ACCENT = "#6619F4";
+const BG = "#17141F";
+const SURFACE = "#1D1927";
+const TEXT = "#F7F5FB";
+// Electric Violet (#6619F4) is dark enough that white text on it passes AA, unlike the brighter #CB3CFF before it.
+const ON_ACCENT = "#FFFFFF";
+const MUTED = "rgba(247,245,251,0.66)";
 
 function shell(opts: { preheader: string; heading: string; bodyHtml: string; ctaLabel?: string; ctaUrl?: string }): string {
   const { preheader, heading, bodyHtml, ctaLabel, ctaUrl } = opts;
@@ -24,7 +26,7 @@ function shell(opts: { preheader: string; heading: string; bodyHtml: string; cta
         <div style="font-size:15px;line-height:1.6;color:${MUTED};">${bodyHtml}</div>
         ${
           ctaLabel && ctaUrl
-            ? `<a href="${ctaUrl}" style="display:inline-block;margin-top:28px;padding:12px 24px;background:${ACCENT};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:999px;">${ctaLabel}</a>`
+            ? `<a href="${ctaUrl}" style="display:inline-block;margin-top:28px;padding:12px 24px;background:${ACCENT};color:${ON_ACCENT};text-decoration:none;font-weight:700;font-size:14px;border-radius:999px;">${ctaLabel}</a>`
             : ""
         }
       </div>

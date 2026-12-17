@@ -19,8 +19,8 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#111213" },
-    { media: "(prefers-color-scheme: dark)", color: "#111213" },
+    { media: "(prefers-color-scheme: light)", color: "#17141F" },
+    { media: "(prefers-color-scheme: dark)", color: "#17141F" },
   ],
 };
 

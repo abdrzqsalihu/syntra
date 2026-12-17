@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 type Range = 7 | 14 | 30;
 
 /**
- * Minutes spent in meetings per day, as rounded bars on a quiet grid. The
- * hovered day lifts to emerald with a floating readout; bars grow in on load
- * and when the range changes.
+ * Minutes spent in meetings per day, as rounded bars on a quiet grid -- a
+ * considered combination of the brand violets rather than one repeated
+ * purple: quiet days sit in a faint Soft Violet tint, today holds a steady
+ * Periwinkle, and only the hovered bar lifts to Electric Violet with a
+ * floating readout. Bars grow in on load and when the range changes.
  */
 export default function ActivityChart({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
   const [range, setRange] = useState<Range>(14);
@@ -103,7 +105,15 @@ export default function ActivityChart({ meetings, now }: { meetings: MyMeeting[]
                   height={bh}
                   rx={Math.min(8, bw / 2)}
                   className="transition-[fill] duration-200"
-                  fill={hover === i || (hover === null && today) ? "rgb(var(--sy-signal))" : d.minutes ? "rgb(var(--sy-content) / 0.16)" : "rgb(var(--sy-content) / 0.07)"}
+                  fill={
+                    hover === i
+                      ? "rgb(var(--sy-signal))"
+                      : today
+                        ? "rgb(var(--sy-mint))"
+                        : d.minutes
+                          ? "rgb(var(--sy-brand) / 0.38)"
+                          : "rgb(var(--sy-content) / 0.07)"
+                  }
                 />
                 {(range <= 14 || i % 5 === 0 || today) && (
                   <text x={x + bw / 2} y={H + 17} textAnchor="middle" className="fill-content-3 text-[11px] font-semibold" style={{ fontSize: 11 }}>

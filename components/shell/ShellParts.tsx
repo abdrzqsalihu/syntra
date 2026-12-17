@@ -40,7 +40,7 @@ export function ContextSwitcher({
         <DropdownMenuLabel>Working in</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => setWorkspaceId(null)}>
           <span className="flex-1">Personal</span>
-          {!workspace && <Check className="!text-signal" />}
+          {!workspace && <Check className="!text-mint" />}
         </DropdownMenuItem>
         {workspaces.map((w) => (
           <DropdownMenuItem
@@ -51,7 +51,7 @@ export function ContextSwitcher({
             }}
           >
             <span className="flex-1 truncate">{w.name}</span>
-            {workspace?.id === w.id ? <Check className="!text-signal" /> : <span className="text-[11px] font-semibold capitalize text-content-3">{w.role}</span>}
+            {workspace?.id === w.id ? <Check className="!text-mint" /> : <span className="text-[11px] font-semibold capitalize text-content-3">{w.role}</span>}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
@@ -68,7 +68,7 @@ export function ContextSwitcher({
   );
 }
 
-/** The one emerald control in the chrome: start, schedule or join. */
+/** The persistent "create" menu in the chrome -- its triggers are Soft Violet (brand), not Electric Violet, so they don't compete with a page's own Start/Join action. */
 export function NewMeetingMenu({
   trigger,
   align = "start",

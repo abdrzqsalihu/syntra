@@ -6,19 +6,19 @@ type Appearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
 /**
  * Clerk styling for sign-in and sign-up. The auth pages sit on the studio
  * surface (the same dark room as the meeting), so the card is a sheet of
- * that surface: hairline edge, bold title, emerald only on the one button.
+ * that surface: hairline edge, bold title, Electric Violet only on the one button.
  * Utilities carry `!` because Clerk injects its own styles after ours.
  */
 export const authAppearance: Appearance = {
   variables: {
-    colorPrimary: "#16A878",
-    colorBackground: "#1A1B1D",
-    colorText: "#EDEEF0",
-    colorTextSecondary: "rgba(237,238,240,0.64)",
-    colorInputBackground: "#141516",
-    colorInputText: "#EDEEF0",
-    colorNeutral: "#EDEEF0",
-    colorDanger: "#E45C59",
+    colorPrimary: "#6619F4",
+    colorBackground: "#1D1927",
+    colorText: "#F7F5FB",
+    colorTextSecondary: "rgba(247,245,251,0.66)",
+    colorInputBackground: "#17141F",
+    colorInputText: "#F7F5FB",
+    colorNeutral: "#F7F5FB",
+    colorDanger: "#EF5A4C",
     borderRadius: "0.875rem",
     fontFamily: "var(--font-sans), system-ui, sans-serif",
     fontSize: "0.9rem",
@@ -40,8 +40,9 @@ export const authAppearance: Appearance = {
     footer: "!bg-sunken !border-t !border-hairline",
     footerActionText: "!text-content-3",
     footerActionLink: "!font-medium !text-content !underline !decoration-hairline-strong !underline-offset-4 hover:!decoration-content",
-    identityPreviewEditButton: "!text-signal",
-    formResendCodeLink: "!text-signal",
+    // Periwinkle, not Electric Violet: the auth surface is always dark, and Electric Violet is too dark to read as small text there.
+    identityPreviewEditButton: "!text-mint",
+    formResendCodeLink: "!text-mint",
     otpCodeFieldInput: "!border-hairline-strong !bg-sunken",
   },
 };

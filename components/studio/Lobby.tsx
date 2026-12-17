@@ -26,7 +26,7 @@ import { StudioFrame, StudioHeader } from "./StudioChrome";
 
 function Unlit({ name, image, message }: { name: string; image?: string; message: string }) {
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-4 bg-[radial-gradient(ellipse_at_50%_40%,#1d1d22,#09090b_70%)]">
+    <div className="flex size-full flex-col items-center justify-center gap-4 bg-[radial-gradient(ellipse_at_50%_40%,#1a1726,#0f0c17_70%)]">
       <span className="rounded-full p-1.5 ring-1 ring-white/10">
         <Avatar name={name} src={image} size={96} />
       </span>

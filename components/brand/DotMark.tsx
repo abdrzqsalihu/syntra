@@ -44,11 +44,11 @@ export function DotMark({
   );
 }
 
-/** App tile: the mark on an emerald rounded square, as an app icon. */
+/** App tile: the mark on a Soft Violet rounded square -- the brand's identity colour, not an action colour. */
 export function BrandTile({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <span
-      className={cn("grid shrink-0 place-items-center rounded-[30%] bg-signal text-signal-on", className)}
+      className={cn("grid shrink-0 place-items-center rounded-[30%] bg-brand text-brand-on", className)}
       style={{ width: size, height: size }}
     >
       <DotMark size={Math.round(size * 0.62)} />

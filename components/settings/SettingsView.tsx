@@ -16,19 +16,19 @@ import { cn } from "@/lib/utils";
 /** A miniature Syntra window in each theme's colours, so you choose by looking. */
 function Swatch({ choice, active, onPick }: { choice: ThemeChoice; active: boolean; onPick: (el: HTMLButtonElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const dark = { floor: "#111213", panel: "#1A1B1D", line: "#2A2B2E", text: "#EDEEF0", mute: "#3A3B3F" };
-  const light = { floor: "#F3F1EA", panel: "#FCFBF7", line: "#E1DDD1", text: "#191F1C", mute: "#DCD8CC" };
+  const dark = { floor: "#17141F", panel: "#1D1927", line: "#2A2536", text: "#F7F5FB", mute: "#3C3650" };
+  const light = { floor: "#F8F5FC", panel: "#FFFFFF", line: "#E3DCF0", text: "#17141F", mute: "#D6CDEA" };
   const mini = (c: typeof dark, clip?: string) => (
     <div className="absolute inset-0 flex gap-1.5 p-2" style={{ background: c.floor, clipPath: clip }}>
-      <div className="w-[26%] rounded-md p-1.5" style={{ background: "#1B1C1E", outline: "1px solid #2D2E31", outlineOffset: -1 }}>
-        <div className="h-2.5 w-2.5 rounded-[3px] bg-[#16A878]" />
-        <div className="mt-2 h-1 w-4/5 rounded-full bg-[#3A3B3F]" />
-        <div className="mt-1 h-1 w-3/5 rounded-full bg-[#3A3B3F]" />
-        <div className="mt-1 h-1 w-4/6 rounded-full bg-[#3A3B3F]" />
+      <div className="w-[26%] rounded-md p-1.5" style={{ background: "#1D1927", outline: "1px solid #342E45", outlineOffset: -1 }}>
+        <div className="h-2.5 w-2.5 rounded-[3px] bg-[#6619F4]" />
+        <div className="mt-2 h-1 w-4/5 rounded-full bg-[#3C3650]" />
+        <div className="mt-1 h-1 w-3/5 rounded-full bg-[#3C3650]" />
+        <div className="mt-1 h-1 w-4/6 rounded-full bg-[#3C3650]" />
       </div>
       <div className="flex flex-1 flex-col gap-1.5">
         <div className="h-2 w-1/2 rounded-full" style={{ background: c.text, opacity: 0.85 }} />
-        <div className="flex-1 rounded-md" style={{ background: "linear-gradient(150deg, rgba(22,168,120,.28), transparent 70%)", backgroundColor: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
+        <div className="flex-1 rounded-md" style={{ background: "linear-gradient(150deg, rgba(102,25,244,.22), transparent 70%)", backgroundColor: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
         <div className="flex h-5 gap-1.5">
           <div className="flex-1 rounded-md" style={{ background: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
           <div className="flex-1 rounded-md" style={{ background: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />

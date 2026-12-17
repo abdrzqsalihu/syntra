@@ -167,7 +167,7 @@ export default function HomeView({
           {kpis && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {kpis.map((k) => (
-                <Panel key={k.label} data-enter className="p-4">
+                <Panel key={k.label} data-enter className="bg-tile p-4">
                   <div className="flex items-center gap-3">
                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full ring-1 ring-inset ring-hairline-strong">
                       <k.icon className="h-[18px] w-[18px] text-content-2" strokeWidth={1.8} />
@@ -301,7 +301,7 @@ export default function HomeView({
                 {decided.map((m) => (
                   <li key={m.id}>
                     <div className="flex items-center justify-between gap-2">
-                      <Link href={`/meetings/${m.id}`} className="truncate text-[12.5px] font-bold text-content hover:text-signal">
+                      <Link href={`/meetings/${m.id}`} className="truncate text-[12.5px] font-bold text-content hover:underline">
                         {m.title}
                       </Link>
                       <span className="shrink-0 text-[11px] text-content-3">{shortDate(m.endedAt ?? m.startedAt ?? m.createdAt)}</span>
@@ -365,7 +365,7 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
   return (
     <Panel data-enter className={cn("flex flex-col overflow-hidden p-6", isLive ? "tone-danger" : "tone-signal")}>
       <div className="flex items-center justify-between gap-3">
-        {isLive ? <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse-live rounded-full bg-danger" /> Live now</Pill> : <Pill tone="signal">Next up</Pill>}
+        {isLive ? <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse-live rounded-full bg-danger" /> Live now</Pill> : <Pill tone="mint">Next up</Pill>}
         <span className="truncate text-[12px] font-semibold text-content-3">{meeting.workspaceName ?? "Personal"}</span>
       </div>
 
@@ -385,7 +385,7 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
 
       <div className="mt-5 flex items-center gap-2 rounded-full bg-sunken/80 py-1.5 pl-4 pr-1.5 ring-1 ring-inset ring-hairline">
         <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-content-2">{url.replace(/^https?:\/\//, "")}</span>
-        <button ref={copyBtn} onClick={copy} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-signal text-signal-on" aria-label="Copy invite link">
+        <button ref={copyBtn} onClick={copy} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-tile text-content ring-1 ring-inset ring-hairline" aria-label="Copy invite link">
           <Copy className="h-3.5 w-3.5" strokeWidth={2} />
         </button>
       </div>
@@ -503,12 +503,12 @@ function Today({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
               onClick={() => setDay(d)}
               className={cn(
                 "flex flex-col items-center gap-1 rounded-2xl py-2 transition-colors",
-                sel ? "bg-signal text-signal-on" : isSameDay(d, now) ? "bg-tile text-content" : "text-content-2 hover:bg-content/[0.05]"
+                sel ? "bg-mint text-mint-on" : isSameDay(d, now) ? "bg-tile text-content" : "text-content-2 hover:bg-content/[0.05]"
               )}
             >
-              <span className={cn("text-[10.5px] font-semibold", sel ? "text-signal-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+              <span className={cn("text-[10.5px] font-semibold", sel ? "text-mint-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
               <span className="text-[14px] font-bold">{d.getDate()}</span>
-              <span className={cn("h-1 w-1 rounded-full", has ? (sel ? "bg-signal-on" : "bg-signal") : "bg-transparent")} />
+              <span className={cn("h-1 w-1 rounded-full", has ? (sel ? "bg-mint-on" : "bg-mint") : "bg-transparent")} />
             </button>
           );
         })}
@@ -528,7 +528,7 @@ function Today({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
                     href={s === "live" ? `/meeting/${m.code ?? m.id}` : `/meetings/${m.id}`}
                     className={cn("flex items-stretch gap-3 rounded-2xl p-2.5 transition-colors hover:bg-content/[0.04]", past && "opacity-60")}
                   >
-                    <span className={cn("w-1 shrink-0 rounded-full", s === "live" ? "bg-danger" : past ? "bg-content-3/40" : "bg-signal")} />
+                    <span className={cn("w-1 shrink-0 rounded-full", s === "live" ? "bg-danger" : past ? "bg-content-3/40" : "bg-mint")} />
                     <span className="w-11 shrink-0 pt-0.5 font-mono text-[12px] font-medium text-content-2">{clock(at)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-bold text-content">{m.title}</span>

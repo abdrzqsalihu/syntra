@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-// Pill buttons. Emerald for the meeting actions (start, join, schedule),
+// Pill buttons. Electric Violet for the meeting actions (start, join, schedule),
 // "contrast" (white on dark, ink on light) for neutral primary actions,
 // "soft" (a raised tile) for secondary, ghost for tertiary. Red only for leave/end.
 const buttonVariants = cva(

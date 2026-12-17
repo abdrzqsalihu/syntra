@@ -5,7 +5,7 @@ import { BrandTile } from "@/components/brand/DotMark";
 
 /**
  * Sign-in: the product's own surfaces, not a marketing page. On the left a
- * emerald-toned panel with real interface fragments (a join request, a decision,
+ * Electric Violet-accented panel with real interface fragments (a join request, a decision,
  * a meeting starting); on the right Clerk's card.
  */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {

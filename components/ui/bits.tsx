@@ -85,7 +85,8 @@ export function PageHeader({
   return (
     <header className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
       <div className="min-w-0">
-        {eyebrow && <div data-enter className="mb-1.5 flex items-center gap-1.5 font-mono text-[11.5px] font-medium text-signal">{eyebrow}</div>}
+        {/* Neutral text -- Electric Violet is too dark to read reliably as small text on a dark surface; any colour here is carried by a status dot, not the label. */}
+        {eyebrow && <div data-enter className="mb-1.5 flex items-center gap-1.5 font-mono text-[11.5px] font-medium text-content-2">{eyebrow}</div>}
         <h1 data-enter className="truncate text-[26px] font-bold leading-tight tracking-head text-content sm:text-[28px]">
           {title}
         </h1>
@@ -116,7 +117,8 @@ export function Pill({
 }) {
   const tones = {
     neutral: "bg-tile text-content-2 ring-1 ring-inset ring-hairline",
-    signal: "bg-signal/15 text-signal",
+    // A faint violet-tinted wash, not violet text: Electric Violet text fails contrast on this wash in dark mode.
+    signal: "bg-signal/12 text-content-2",
     gold: "bg-gold/20 text-gold",
     mint: "bg-mint text-mint-on",
     live: "bg-danger/15 text-danger",
@@ -133,13 +135,13 @@ export function Pill({
 
 // Avatar fills: deep, saturated tones that sit well on dark and light.
 const avatarTones = [
-  "bg-[#1F7A5A] text-white",
+  "bg-[#6619F4] text-white",
   "bg-[#5E7F4E] text-white",
   "bg-[#A97A2E] text-white",
   "bg-[#B65A45] text-white",
-  "bg-[#4F7468] text-white",
+  "bg-[#4F6A86] text-white",
   "bg-[#7A5C43] text-white",
-  "bg-[#2F6E6A] text-white",
+  "bg-[#9C5B7A] text-white",
 ]
 
 function hash(s: string) {
@@ -268,7 +270,7 @@ export function Empty({
 }
 
 /** Workspace "logo": a rounded square with the initial, coloured per workspace. */
-const WS_TONES = ["#16A878", "#5E7F4E", "#A97A2E", "#B65A45", "#2F6E6A", "#7A5C43"];
+const WS_TONES = ["#6619F4", "#5E7F4E", "#A97A2E", "#4F6A86", "#9C5B7A", "#7A5C43"];
 export function WorkspaceGlyph({ name, size = 32 }: { name: string; size?: number }) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;

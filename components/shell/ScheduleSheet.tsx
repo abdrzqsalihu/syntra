@@ -94,7 +94,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
         {!created ? (
           <form onSubmit={submit} className="flex min-h-full flex-col">
             <div className="px-6 pb-2 pt-6">
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-signal text-signal-on">
+              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand text-brand-on">
                 <CalendarDays className="h-5 w-5" strokeWidth={1.9} />
               </span>
               <SheetTitle className="mt-4">Schedule a meeting</SheetTitle>
@@ -119,14 +119,14 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
                         onClick={() => setDate(toDateInput(d))}
                         className={cn(
                           "flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-2xl py-2.5 transition-colors",
-                          sel ? "bg-signal text-signal-on " : "bg-sunken text-content ring-1 ring-inset ring-hairline hover:ring-hairline-strong"
+                          sel ? "bg-mint text-mint-on " : "bg-sunken text-content ring-1 ring-inset ring-hairline hover:ring-hairline-strong"
                         )}
                       >
-                        <span className={cn("text-[11px] font-semibold", sel ? "text-signal-on/70" : "text-content-3")}>
+                        <span className={cn("text-[11px] font-semibold", sel ? "text-mint-on/70" : "text-content-3")}>
                           {isSameDay(d, new Date()) ? "Today" : d.toLocaleDateString(undefined, { weekday: "short" })}
                         </span>
                         <span className="text-[17px] font-bold">{d.getDate()}</span>
-                        <span className={cn("text-[10.5px]", sel ? "text-signal-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { month: "short" })}</span>
+                        <span className={cn("text-[10.5px]", sel ? "text-mint-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { month: "short" })}</span>
                       </button>
                     );
                   })}
@@ -217,7 +217,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
             </div>
             <div data-step className="mx-6 flex items-center gap-2 rounded-full bg-sunken py-1.5 pl-4 pr-1.5 ring-1 ring-inset ring-hairline">
               <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-content-2">{meetingUrl(created.code).replace(/^https?:\/\//, "")}</span>
-              <button ref={copyBtn} onClick={copy} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-signal px-4 text-[12.5px] font-bold text-signal-on">
+              <button ref={copyBtn} onClick={copy} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-tile px-4 text-[12.5px] font-bold text-content ring-1 ring-inset ring-hairline">
                 <Copy className="h-3.5 w-3.5" /> Copy
               </button>
             </div>

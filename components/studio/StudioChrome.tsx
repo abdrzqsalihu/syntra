@@ -42,7 +42,7 @@ export type KeyTone = "idle" | "off" | "on" | "live" | "danger";
 
 /**
  * A control key: a rounded square tile with its label underneath, grouped
- * on the call's control bar. Off states turn red, active states emerald,
+ * on the call's control bar. Off states turn red, active states Electric Violet,
  * recording gets the red tally, leave is solid red.
  */
 export const ConsoleKey = forwardRef<

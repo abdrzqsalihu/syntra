@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 
 const Tabs = TabsPrimitive.Root
 
-// Segmented pills in a sunken track: the active one is a solid emerald pill.
+// Segmented pills in a sunken track: the active one is a solid Electric Violet pill.
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>

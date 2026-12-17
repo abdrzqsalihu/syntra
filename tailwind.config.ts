@@ -44,6 +44,7 @@ const config = {
           2: "rgb(var(--sy-content-2) / <alpha-value>)",
           3: "rgb(var(--sy-content-3) / <alpha-value>)",
         },
+        brand: { DEFAULT: "rgb(var(--sy-brand) / <alpha-value>)", on: "rgb(var(--sy-on-brand) / <alpha-value>)" },
         signal: {
           DEFAULT: "rgb(var(--sy-signal) / <alpha-value>)",
           soft: "rgb(var(--sy-signal-soft) / <alpha-value>)",

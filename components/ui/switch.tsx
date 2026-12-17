@@ -5,7 +5,7 @@ import * as SwitchPrimitive from "@radix-ui/react-switch"
 
 import { cn } from "@/lib/utils"
 
-// A narrow track with a square-ish thumb; on reads emerald, off reads as a hairline.
+// A narrow track with a square-ish thumb; on reads Electric Violet, off reads as a hairline.
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>
