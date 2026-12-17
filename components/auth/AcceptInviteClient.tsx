@@ -271,7 +271,7 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex w-full max-w-[420px] flex-col items-center gap-5 rounded-[26px] border border-hairline bg-sheet px-8 py-11 text-center">
+    <div className="flex w-full flex-col items-center gap-5 rounded-[26px] border border-hairline bg-sheet px-8 py-11 text-center">
       {icon}
       {title && <h1 className="text-[24px] font-bold tracking-head">{title}</h1>}
       {children}
