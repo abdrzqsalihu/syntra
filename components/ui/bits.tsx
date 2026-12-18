@@ -55,7 +55,7 @@ export function PanelHeader({
   return (
     <header className={cn("flex items-center gap-3 px-5 pb-3 pt-5", className)}>
       {icon && (
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-content text-canvas [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:stroke-[1.9]">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-content text-canvas [&_svg]:h-[18px] [&_svg]:w-[18px]">
           {icon}
         </span>
       )}
@@ -111,16 +111,17 @@ export function Pill({
   children,
   className,
 }: {
-  tone?: "neutral" | "signal" | "gold" | "mint" | "live" | "ok" | "warn" | "muted"
+  tone?: "neutral" | "brand" | "signal" | "gold" | "mint" | "live" | "ok" | "warn" | "muted"
   children: React.ReactNode
   className?: string
 }) {
   const tones = {
     neutral: "bg-tile text-content-2 ring-1 ring-inset ring-hairline",
-    // A faint violet-tinted wash, not violet text: Electric Violet text fails contrast on this wash in dark mode.
-    signal: "bg-signal/12 text-content-2",
+    // Soft Violet tint with neutral text -- the one "highlighted" pill. signal and mint are kept as aliases so every older call site lands on it.
+    brand: "bg-brand/15 text-content ring-1 ring-inset ring-brand/25",
+    signal: "bg-brand/15 text-content ring-1 ring-inset ring-brand/25",
     gold: "bg-gold/20 text-gold",
-    mint: "bg-mint text-mint-on",
+    mint: "bg-brand/15 text-content ring-1 ring-inset ring-brand/25",
     live: "bg-danger/15 text-danger",
     ok: "bg-ok/15 text-ok",
     warn: "bg-warn/15 text-warn",
@@ -135,7 +136,7 @@ export function Pill({
 
 // Avatar fills: deep, saturated tones that sit well on dark and light.
 const avatarTones = [
-  "bg-[#6619F4] text-white",
+  "bg-brand text-brand-on",
   "bg-[#5E7F4E] text-white",
   "bg-[#A97A2E] text-white",
   "bg-[#B65A45] text-white",
@@ -229,7 +230,7 @@ export function StatusDot({
 }) {
   const dot = {
     live: "bg-danger animate-pulse-live",
-    signal: "bg-signal",
+    signal: "bg-brand",
     ok: "bg-ok",
     muted: "bg-content-3",
     warn: "bg-warn",
@@ -259,7 +260,7 @@ export function Empty({
 }) {
   return (
     <div className={cn("flex flex-col items-center px-6 py-10 text-center", className)}>
-      <span className="grid h-12 w-12 place-items-center rounded-full bg-tile text-content-2 ring-1 ring-inset ring-hairline [&_svg]:h-5 [&_svg]:w-5 [&_svg]:stroke-[1.7]">
+      <span className="grid h-12 w-12 place-items-center rounded-full bg-tile text-content-2 ring-1 ring-inset ring-hairline [&_svg]:h-5 [&_svg]:w-5">
         {icon}
       </span>
       <p className="mt-4 text-[14px] font-semibold text-content">{title}</p>
@@ -269,15 +270,12 @@ export function Empty({
   )
 }
 
-/** Workspace "logo": a rounded square with the initial, coloured per workspace. */
-const WS_TONES = ["#6619F4", "#5E7F4E", "#A97A2E", "#4F6A86", "#9C5B7A", "#7A5C43"];
+/** Workspace "logo": a Soft Violet-tinted square with the initial -- one brand tone for every workspace, told apart by the letter, not by an unrelated hue. */
 export function WorkspaceGlyph({ name, size = 32 }: { name: string; size?: number }) {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
   return (
     <span
-      className="grid shrink-0 place-items-center rounded-[10px] font-bold text-white"
-      style={{ width: size, height: size, background: WS_TONES[Math.abs(h) % WS_TONES.length], fontSize: size * 0.42 }}
+      className="grid shrink-0 place-items-center rounded-[10px] bg-brand/20 font-bold text-content ring-1 ring-inset ring-brand/30"
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
       aria-hidden
     >
       {name.trim().charAt(0).toUpperCase() || "P"}

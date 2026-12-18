@@ -39,7 +39,7 @@ export const LAYOUT_KEY = "syntra-layout";
 
 type Meta = { id: LayoutId; name: string; hint: string; preview: ReactNode };
 const R = ({ x, y, w, h, on }: { x: number; y: number; w: number; h: number; on?: boolean }) => (
-  <rect x={x} y={y} width={w} height={h} rx={1.6} className={on ? "fill-signal" : "fill-content/25"} />
+  <rect x={x} y={y} width={w} height={h} rx={1.6} className={on ? "fill-brand" : "fill-content/25"} />
 );
 
 export const LAYOUTS: Meta[] = [
@@ -121,7 +121,7 @@ export const LAYOUTS: Meta[] = [
     hint: "Shared screen first",
     preview: (
       <>
-        <rect x={2} y={2} width={33} height={28} rx={1.6} className="fill-content/10 stroke-signal" strokeWidth={1.2} />
+        <rect x={2} y={2} width={33} height={28} rx={1.6} className="fill-content/10 stroke-brand" strokeWidth={1.2} />
         <R x={6} y={6} w={18} h={2} on />
         <R x={6} y={10} w={24} h={1.6} />
         <R x={6} y={13} w={20} h={1.6} />

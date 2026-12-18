@@ -127,7 +127,7 @@ export default function WorkspaceSettings({
                   <li key={a.id}>
                     {newDay && <p className="mb-1 mt-4 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-3 first:mt-0">{dayWord(a.createdAt, now)}</p>}
                     <div className="flex gap-3 py-2">
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-signal" />
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
                       <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-content">{a.summary}</p>
                       <span className="shrink-0 font-mono text-[11px] text-content-3">{clock(a.createdAt)}</span>
                     </div>

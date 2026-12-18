@@ -282,7 +282,7 @@ export default function MeetingRecord({
           {isMeetingJoinable(status) && (
             <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-sheet py-1.5 pl-4 pr-1.5 ring-1 ring-inset ring-hairline md:w-[320px] md:flex-none">
               <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-content-2">{url.replace(/^https?:\/\//, "")}</span>
-              <button ref={copyBtn} onClick={copyLink} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-signal text-signal-on" aria-label="Copy invite link">
+              <button ref={copyBtn} onClick={copyLink} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-tile text-content ring-1 ring-inset ring-hairline" aria-label="Copy invite link">
                 <Copy className="h-3.5 w-3.5" strokeWidth={2} />
               </button>
             </div>
@@ -348,12 +348,12 @@ export default function MeetingRecord({
                   onClick={() => switchTab(t.id)}
                   className={cn(
                     "flex h-11 items-center justify-center gap-2 rounded-[14px] text-[13.5px] font-bold transition-colors",
-                    tab === t.id ? "bg-signal text-signal-on " : "text-content-2 hover:bg-content/[0.04] hover:text-content"
+                    tab === t.id ? "bg-brand text-brand-on " : "text-content-2 hover:bg-content/[0.04] hover:text-content"
                   )}
                 >
                   <t.icon className="h-4 w-4" strokeWidth={1.9} />
                   {t.label}
-                  {t.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", tab === t.id ? "bg-signal-on/15" : "bg-tile text-content-3")}>{t.count}</span>}
+                  {t.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", tab === t.id ? "bg-brand-on/15" : "bg-tile text-content-3")}>{t.count}</span>}
                 </button>
               ))}
             </div>
@@ -404,7 +404,7 @@ export default function MeetingRecord({
                             <p className="flex items-center gap-2 text-[12.5px]">
                               <span className="font-bold text-content">{n.authorName}</span>
                               <span className="h-1 w-1 rounded-full bg-content-3" />
-                              <span className="font-mono text-[11.5px] text-signal">{clock(n.createdAt)}</span>
+                              <span className="font-mono text-[11.5px] text-content-3">{clock(n.createdAt)}</span>
                             </p>
                             <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-relaxed text-content-2">{n.body}</p>
                           </div>
@@ -436,7 +436,7 @@ export default function MeetingRecord({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-bold text-content">
                         {p.name}
-                        {p.role === "host" && <span className="ml-1.5 text-[11px] font-semibold text-signal">Host</span>}
+                        {p.role === "host" && <span className="ml-1.5 text-[11px] font-semibold text-content-3">Host</span>}
                       </p>
                       <p className="truncate text-[12px] text-content-3">
                         {p.isGuest ? "Guest · " : ""}

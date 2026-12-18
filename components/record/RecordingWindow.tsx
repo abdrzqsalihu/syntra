@@ -132,7 +132,7 @@ export function Player({ src, label }: { src: string; label?: string }) {
           onPointerUp={() => setScrubbing(false)}
         >
           <div className="relative h-px w-full bg-white/25 transition-[height] duration-200 group-hover/track:h-[3px]">
-            <div className="absolute inset-y-0 left-0 bg-[#6619F4]" style={{ width: `${pct}%` }} />
+            <div className="absolute inset-y-0 left-0 bg-brand" style={{ width: `${pct}%` }} />
           </div>
           <div
             className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white transition-transform duration-200 group-hover/track:scale-100"

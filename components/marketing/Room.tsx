@@ -1,89 +1,58 @@
-"use client";
+import { CircleUserRound, ShieldCheck, Sparkles } from "lucide-react";
 
-import { useState } from "react";
-import { cn } from "@/lib/utils";
-import MeetingWindow, { type ControlId, type WindowLayout } from "./MeetingWindow";
+import { Avatar } from "@/components/ui/bits";
 
-const legend: { id: ControlId; title: string; body: string }[] = [
-  { id: "screen", title: "Share your screen", body: "Present without leaving the meeting." },
-  { id: "layout", title: "Change the layout", body: "Switch between speaker and grid views." },
-  { id: "people", title: "See who’s here", body: "Open the participant list without leaving the call." },
-  { id: "record", title: "Record it", body: "Start recording directly from the meeting." },
-  { id: "copy", title: "Invite anyone", body: "Copy and share the meeting link." },
+import ProductShowcase from "./ProductShowcase";
+import Reveal from "./Reveal";
+
+const points = [
+  { icon: ShieldCheck, title: "Request to join, handled in the open", body: "Someone outside the invite can ask to join; you let them in without leaving the conversation." },
+  { icon: Sparkles, title: "Controls that stay out of the way", body: "Mic, camera, screen share and layout -- the room itself, not a toolbar bolted onto a video tile." },
+  { icon: CircleUserRound, title: "Recording that doesn't interrupt", body: "Starts quietly, visible to everyone in the room, and lands in the meeting's own history when it ends." },
 ];
 
+/** A deeper look at the same room the hero showed -- a different moment, the same real interface. */
 export default function Room() {
-  const [layout, setLayout] = useState<WindowLayout>("speaker");
-  const [hot, setHot] = useState<ControlId | null>(null);
-
-  const onControl = (id: ControlId | null, kind: "hover" | "click") => {
-    if (kind === "hover") setHot(id);
-    else if (id === "layout") setLayout((l) => (l === "speaker" ? "grid" : "speaker"));
-  };
-
   return (
-    <section id="room" className="relative z-10 -mt-10 scroll-mt-0 rounded-t-[2.5rem] bg-paper py-24 text-plum-900 sm:py-36">
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-10">
-        <div className="grid items-end gap-8 lg:grid-cols-[1.4fr_1fr]">
-          <div>
-            <p className="mb-8 text-sm font-bold uppercase tracking-[0.2em] text-plum-700/70">In a meeting</p>
-            <h2 className="font-headline text-[clamp(2.8rem,6vw,5.8rem)] leading-[0.9] tracking-[-0.025em]">
-              Everything you need, <em className="text-accent">right where you need it.</em>
-            </h2>
-          </div>
-          <p className="max-w-sm text-lg leading-relaxed text-plum-800/80">
-            Participants stay central and controls stay within reach, so the interface never gets in the way of the conversation.
-          </p>
-        </div>
-
-        <div className="mt-16 grid items-center gap-12 lg:grid-cols-[1.55fr_1fr] lg:gap-16">
-          <div className="lg:-ml-[3.5vw]">
-            <MeetingWindow layout={layout} highlight={hot} onControl={onControl} />
-            <div role="group" aria-label="Layout" className="mt-5 inline-flex rounded-full bg-plum-900/10 p-1 text-sm font-bold">
-              {(["speaker", "grid"] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  aria-pressed={layout === l}
-                  onClick={() => setLayout(l)}
-                  className={cn(
-                    "rounded-full px-5 py-2 capitalize transition-colors",
-                    layout === l ? "bg-plum-900 text-white" : "text-plum-900/70 hover:text-plum-900"
-                  )}
-                >
-                  {l}
-                </button>
-              ))}
-              <span className="ml-4 text-sm text-plum-800/70">Try it: switch the layout.</span>
-            </div>
-          </div>
-
-          <ul className="divide-y divide-plum-900/15 border-y border-plum-900/15">
-            {legend.map((l, i) => {
-              const on = hot === l.id;
-              return (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    onMouseEnter={() => setHot(l.id)}
-                    onMouseLeave={() => setHot(null)}
-                    onFocus={() => setHot(l.id)}
-                    onBlur={() => setHot(null)}
-                    onClick={() => l.id === "layout" && setLayout((v) => (v === "speaker" ? "grid" : "speaker"))}
-                    className="flex w-full items-baseline gap-4 py-5 text-left"
-                  >
-                    <span className={cn("w-6 text-sm font-bold tabular-nums transition-colors", on ? "text-accent" : "text-plum-900/40")}>
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span className={cn("transition-transform duration-300", on && "translate-x-1.5")}>
-                      <span className="font-display block text-2xl font-medium tracking-tight">{l.title}</span>
-                      <span className="mt-1 block max-w-xs text-sm leading-relaxed text-plum-800/75">{l.body}</span>
-                    </span>
-                  </button>
+    <section id="room" className="border-b border-hairline bg-sunken py-20 sm:py-24">
+      <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-16">
+          <Reveal>
+            <p className="text-[13px] font-bold uppercase tracking-[0.14em] text-content-3">In a meeting</p>
+            <h2 className="mt-2 max-w-[18ch] text-[clamp(1.6rem,2.8vw,2.3rem)] font-bold leading-[1.2] tracking-head text-content">The room itself, built for the conversation you're actually having.</h2>
+            <ul className="mt-7 flex flex-col gap-5">
+              {points.map((p) => (
+                <li key={p.title} className="flex items-start gap-3.5">
+                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-tile text-content-2 ring-1 ring-inset ring-hairline">
+                    <p.icon className="h-4 w-4" strokeWidth={1.8} />
+                  </span>
+                  <div>
+                    <p className="text-[14.5px] font-bold text-content">{p.title}</p>
+                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-content-2">{p.body}</p>
+                  </div>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </Reveal>
+
+          <Reveal delay={0.1} className="relative mx-auto w-full max-w-[560px] pt-6 lg:mx-0">
+            <ProductShowcase
+              decision={false}
+              companion={
+                <div className="absolute -right-5 -top-6 hidden w-[198px] rounded-2xl border border-hairline bg-sheet p-3 sm:block">
+                  <p className="text-[11px] font-semibold text-content-3">6 people · Acme Product</p>
+                  <ul className="mt-2.5 flex flex-col gap-2">
+                    {["Amara Osei", "Daniel Kim", "Priya Shah"].map((n) => (
+                      <li key={n} className="flex items-center gap-2">
+                        <Avatar name={n} size={22} presence="online" />
+                        <span className="truncate text-[12px] font-semibold text-content">{n}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              }
+            />
+          </Reveal>
         </div>
       </div>
     </section>

@@ -14,13 +14,13 @@ type Appearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>;
  */
 export const authAppearance: Appearance = {
   variables: {
-    colorPrimary: "#6619F4",
-    colorBackground: "#1D1927",
-    colorText: "#F7F5FB",
-    colorTextSecondary: "rgba(247,245,251,0.66)",
-    colorInputBackground: "#17141F",
-    colorInputText: "#F7F5FB",
-    colorNeutral: "#F7F5FB",
+    colorPrimary: "#7658D6",
+    colorBackground: "#1B1A22",
+    colorText: "#F5F3F8",
+    colorTextSecondary: "rgba(245,243,248,0.66)",
+    colorInputBackground: "#111116",
+    colorInputText: "#F5F3F8",
+    colorNeutral: "#F5F3F8",
     colorDanger: "#EF5A4C",
     colorSuccess: "#4AC488",
     colorWarning: "#E0A23C",
@@ -67,9 +67,9 @@ export const authAppearance: Appearance = {
 
     identityPreview: "!rounded-full !border !border-hairline !bg-sunken",
     identityPreviewText: "!text-[13px] !text-content-2",
-    // Periwinkle, not Electric Violet: the auth surface is always dark, and Electric Violet is too dark to read as small text there.
-    identityPreviewEditButton: "!text-mint",
-    formResendCodeLink: "!text-mint",
+    // Soft Violet, not Electric Violet: the auth surface is always dark, and Electric Violet is too dark to read as small text there.
+    identityPreviewEditButton: "!text-brand",
+    formResendCodeLink: "!text-brand",
     badge: "!rounded-full !bg-tile !text-[11px] !font-semibold !text-content-2",
 
     otpCodeFieldInput: "!border-hairline-strong !bg-sunken focus:!border-signal",

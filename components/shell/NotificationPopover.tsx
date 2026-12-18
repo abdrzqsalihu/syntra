@@ -174,7 +174,7 @@ export default function NotificationPopover({
         <div className="flex items-baseline justify-between border-b border-hairline px-4 pb-3 pt-4">
           <h2 className="text-[16px] font-bold tracking-head">Notifications</h2>
           {unread > 0 && (
-            <button onClick={markAll} className="text-[12px] font-semibold text-signal hover:underline">
+            <button onClick={markAll} className="text-[12px] font-semibold text-content-2 hover:text-content hover:underline">
               Mark all read
             </button>
           )}
@@ -202,7 +202,7 @@ export default function NotificationPopover({
                       >
                         <span className="font-mono text-[10.5px] text-content-3">{clock(n.createdAt)}</span>
                         <span>{sentence(n)}</span>
-                        {!n.readAt ? <span className="h-1.5 w-1.5 self-center rounded-full bg-signal" aria-label="Unread" /> : <span />}
+                        {!n.readAt ? <span className="h-1.5 w-1.5 self-center rounded-full bg-brand" aria-label="Unread" /> : <span />}
                       </button>
                     </li>
                   );

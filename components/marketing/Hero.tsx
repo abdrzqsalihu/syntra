@@ -1,137 +1,68 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
-import {
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from "motion/react";
-import { CalendarClock, MousePointer2 } from "lucide-react";
-import MeetingWindow from "./MeetingWindow";
+import { ArrowUpRight, Play } from "lucide-react";
+import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
+import type { ReactNode } from "react";
+
+import ProductShowcase from "./ProductShowcase";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-function Line({ children, delay }: { children: ReactNode; delay: number }) {
-  const reduce = useReducedMotion();
-  return (
-    <span className="block overflow-hidden pb-[0.14em] -mb-[0.14em]">
-      <motion.span
-        className="block"
-        initial={reduce ? false : { y: "110%" }}
-        animate={{ y: 0 }}
-        transition={{ duration: 0.9, delay, ease }}
-      >
-        {children}
-      </motion.span>
-    </span>
-  );
-}
-
+/**
+ * The opening statement, in the product's own voice: a confident but
+ * restrained headline (not an oversized display face), one supporting line
+ * naming what makes Syntra different, and the real product as the visual
+ * centrepiece -- not a decorative gradient.
+ */
 export default function Hero({ cta }: { cta: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
-
-  // Pointer-driven tilt, eased with springs.
-  const px = useMotionValue(0);
-  const py = useMotionValue(0);
-  const sx = useSpring(px, { stiffness: 80, damping: 20 });
-  const sy = useSpring(py, { stiffness: 80, damping: 20 });
-  const rotateY = useTransform(sx, [-1, 1], [-3, 3]);
-  const rotateX = useTransform(sy, [-1, 1], [2, -2]);
-
-  // Scroll parallax: the window drifts up slower than the page.
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const drift = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : -70]);
-
   return (
-    <section
-      ref={ref}
-      onPointerMove={(e) => {
-        if (reduce) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        px.set(((e.clientX - r.left) / r.width) * 2 - 1);
-        py.set(((e.clientY - r.top) / r.height) * 2 - 1);
-      }}
-      className="relative min-h-[100svh] overflow-hidden bg-plum-950 pt-16"
-    >
-      {/* editorial column guides */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 mx-auto grid max-w-[1400px] grid-cols-4 px-5 sm:px-10">
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className="border-l border-white/[0.05] last:border-r" />
-        ))}
-      </div>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-40 bottom-0 h-[70%] w-[75%] bg-[radial-gradient(closest-side,rgba(203,60,255,0.2),rgba(75,18,70,0.22)_55%,transparent)]"
-      />
+    <section className="relative overflow-hidden border-b border-hairline bg-canvas pb-16 pt-28 sm:pt-32">
+      <div className="mx-auto grid max-w-[1320px] gap-14 px-5 sm:px-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-center lg:gap-10">
+        <motion.div initial={reduce ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }}>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-[12px] font-semibold text-content-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand" /> A workspace built around meetings
+          </span>
 
-      <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-[1400px] grid-cols-[minmax(0,1fr)] items-center gap-12 px-5 py-16 sm:px-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-10">
-        <div>
-          <h1 className="font-headline text-[clamp(2.9rem,5.6vw,5.4rem)] leading-[0.98] tracking-[-0.02em]">
-            <Line delay={0.05}>Your meetings,</Line>
-            <Line delay={0.17}>
-              <em className="pr-[0.05em] text-accent">all in one place.</em>
-            </Line>
+          <h1 className="mt-5 max-w-[20ch] text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-head text-content">
+            Meetings should leave something behind.
           </h1>
 
-          <motion.div
-            initial={reduce ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.45, ease }}
-          >
-            <p className="mt-7 max-w-md text-lg leading-relaxed text-white/70">
-              Start a call, schedule ahead, or join with a link. Syntra makes it easy to meet, record, and pick up where you left off.
-            </p>
-            <div className="mt-9">{cta}</div>
-          </motion.div>
-        </div>
+          <p className="mt-5 max-w-[34rem] text-[16px] leading-relaxed text-content-2">
+            Syntra isn&apos;t just another video call. Start or schedule a meeting, bring the right people in, and walk away with a recording, the
+            decisions you made, and the follow-ups to prove it -- automatically, not typed up after.
+          </p>
+
+          <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
+            {cta}
+            <a href="#how" className="group inline-flex items-center gap-2 text-[14.5px] font-semibold text-content-2 transition-colors hover:text-content">
+              <span className="grid h-9 w-9 place-items-center rounded-full ring-1 ring-inset ring-hairline-strong transition-colors group-hover:ring-content-3">
+                <Play className="h-3.5 w-3.5 fill-current" strokeWidth={0} />
+              </span>
+              See how it works
+            </a>
+          </div>
+        </motion.div>
 
         <motion.div
-          style={{ y: drift }}
-          initial={reduce ? false : { opacity: 0, y: 50 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1, delay: 0.3, ease }}
-          className="relative lg:-mr-[6vw]"
+          initial={reduce ? false : { opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.15, ease }}
+          className="relative mx-auto w-full max-w-[560px] lg:mx-0"
         >
-          <div className="[perspective:1600px]">
-            <motion.div style={reduce ? undefined : { rotateX, rotateY }} className="relative [transform-style:preserve-3d]">
-              <MeetingWindow />
-
-              {/* cursor label, as in a collaborative canvas */}
-              <motion.div
-                aria-hidden
-                className="absolute left-[38%] top-[36%] hidden items-start sm:flex"
-                animate={reduce ? undefined : { x: [0, 14, 0], y: [0, -8, 0] }}
-                transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <MousePointer2 size={20} className="fill-accent text-accent" />
-                <span className="ml-1 mt-4 rounded-md rounded-tl-none bg-accent px-2 py-1 text-xs font-bold text-white">
-                  Amara
-                </span>
-              </motion.div>
-
-              {/* scheduled meeting, overlapping the window edge */}
-              <motion.div
-                aria-hidden
-                className="absolute -left-6 bottom-16 hidden items-center gap-3 rounded-xl border border-white/10 bg-plum-800 px-4 py-3 shadow-2xl sm:flex lg:-left-10"
-                animate={reduce ? undefined : { y: [0, -5, 0] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <span className="flex size-9 items-center justify-center rounded-lg bg-accent/20 text-accent">
-                  <CalendarClock size={18} />
-                </span>
-                <span className="text-sm">
-                  <span className="block font-bold">Design review</span>
-                  <span className="block text-xs tabular-nums text-white/60">Tue 10:30 · Scheduled</span>
-                </span>
-              </motion.div>
-            </motion.div>
-          </div>
+          <ProductShowcase />
         </motion.div>
       </div>
     </section>
+  );
+}
+
+export function ArrowLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="group inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-content hover:underline">
+      {children}
+      <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+    </Link>
   );
 }

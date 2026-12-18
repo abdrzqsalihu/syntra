@@ -16,19 +16,19 @@ import { cn } from "@/lib/utils";
 /** A miniature Syntra window in each theme's colours, so you choose by looking. */
 function Swatch({ choice, active, onPick }: { choice: ThemeChoice; active: boolean; onPick: (el: HTMLButtonElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const dark = { floor: "#17141F", panel: "#1D1927", line: "#2A2536", text: "#F7F5FB", mute: "#3C3650" };
-  const light = { floor: "#F8F5FC", panel: "#FFFFFF", line: "#E3DCF0", text: "#17141F", mute: "#D6CDEA" };
+  const dark = { floor: "#111116", panel: "#1B1A22", line: "#2A2832", text: "#F5F3F8", mute: "#383541" };
+  const light = { floor: "#F7F6FA", panel: "#FFFFFF", line: "#E0DDE8", text: "#25222D", mute: "#E8E5F0" };
   const mini = (c: typeof dark, clip?: string) => (
     <div className="absolute inset-0 flex gap-1.5 p-2" style={{ background: c.floor, clipPath: clip }}>
-      <div className="w-[26%] rounded-md p-1.5" style={{ background: "#1D1927", outline: "1px solid #342E45", outlineOffset: -1 }}>
-        <div className="h-2.5 w-2.5 rounded-[3px] bg-[#6619F4]" />
-        <div className="mt-2 h-1 w-4/5 rounded-full bg-[#3C3650]" />
-        <div className="mt-1 h-1 w-3/5 rounded-full bg-[#3C3650]" />
-        <div className="mt-1 h-1 w-4/6 rounded-full bg-[#3C3650]" />
+      <div className="w-[26%] rounded-md p-1.5" style={{ background: "#1E1C26", outline: "1px solid #36323F", outlineOffset: -1 }}>
+        <div className="h-2.5 w-2.5 rounded-[3px] bg-[#8F7CCE]" />
+        <div className="mt-2 h-1 w-4/5 rounded-full bg-[#383541]" />
+        <div className="mt-1 h-1 w-3/5 rounded-full bg-[#383541]" />
+        <div className="mt-1 h-1 w-4/6 rounded-full bg-[#383541]" />
       </div>
       <div className="flex flex-1 flex-col gap-1.5">
         <div className="h-2 w-1/2 rounded-full" style={{ background: c.text, opacity: 0.85 }} />
-        <div className="flex-1 rounded-md" style={{ background: "linear-gradient(150deg, rgba(102,25,244,.22), transparent 70%)", backgroundColor: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
+        <div className="flex-1 rounded-md" style={{ background: "linear-gradient(150deg, rgba(143,124,206,.22), transparent 70%)", backgroundColor: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
         <div className="flex h-5 gap-1.5">
           <div className="flex-1 rounded-md" style={{ background: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
           <div className="flex-1 rounded-md" style={{ background: c.panel, outline: `1px solid ${c.line}`, outlineOffset: -1 }} />
@@ -38,7 +38,7 @@ function Swatch({ choice, active, onPick }: { choice: ThemeChoice; active: boole
   );
   return (
     <button ref={ref} onClick={() => ref.current && onPick(ref.current)} aria-pressed={active} className="group text-left">
-      <span className={cn("relative block aspect-[16/10] w-full overflow-hidden rounded-2xl ring-2 transition-[box-shadow]", active ? "ring-signal" : "ring-hairline group-hover:ring-hairline-strong")}>
+      <span className={cn("relative block aspect-[16/10] w-full overflow-hidden rounded-2xl ring-2 transition-[box-shadow]", active ? "ring-brand" : "ring-hairline group-hover:ring-hairline-strong")}>
         {choice === "dark" && mini(dark)}
         {choice === "light" && mini(light)}
         {choice === "system" && (
@@ -49,8 +49,8 @@ function Swatch({ choice, active, onPick }: { choice: ThemeChoice; active: boole
         )}
       </span>
       <span className="mt-2.5 flex items-center gap-2 text-[13px] font-bold">
-        <span className={cn("grid h-4 w-4 place-items-center rounded-full ring-2", active ? "ring-signal" : "ring-hairline-strong")}>
-          {active && <span className="h-2 w-2 rounded-full bg-signal" />}
+        <span className={cn("grid h-4 w-4 place-items-center rounded-full ring-2", active ? "ring-brand" : "ring-hairline-strong")}>
+          {active && <span className="h-2 w-2 rounded-full bg-brand" />}
         </span>
         <span className={active ? "text-content" : "text-content-2"}>{THEME_LABEL[choice]}</span>
       </span>

@@ -267,7 +267,7 @@ export function LayoutPicker({ layout, onPick }: { layout: LayoutId; onPick: (l:
             aria-pressed={on}
             className={cn(
               "group flex flex-col gap-2 rounded-2xl p-2.5 text-left ring-1 ring-inset transition-colors",
-              on ? "bg-signal/10 ring-signal" : "bg-sunken ring-hairline hover:ring-hairline-strong"
+              on ? "bg-brand/12 ring-brand" : "bg-sunken ring-hairline hover:ring-hairline-strong"
             )}
           >
             <span className="block overflow-hidden rounded-lg bg-canvas p-1.5 ring-1 ring-inset ring-hairline">
@@ -290,7 +290,7 @@ export function LayoutKey({ layout, onLayout }: { layout: LayoutId; onLayout: (l
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <ConsoleKey legend="Layout" label="Change layout" tone={open ? "on" : "idle"}>
-          <LayoutPreview id={layout} className="!h-[18px] !w-[26px] [&_.fill-signal]:fill-current [&_rect]:fill-current" />
+          <LayoutPreview id={layout} className="!h-[18px] !w-[26px] [&_.fill-brand]:fill-current [&_rect]:fill-current" />
         </ConsoleKey>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="surface-studio w-[560px] max-w-[calc(100vw-1.5rem)] p-3">
@@ -382,7 +382,7 @@ export function MoreSheet({
   const { toggleCallRecording, isAwaitingResponse, isCallRecordingInProgress } = useToggleCallRecording();
   const close = () => onOpenChange(false);
   const tile =
-    "flex h-[84px] flex-col items-center justify-center gap-2 rounded-2xl bg-tile ring-1 ring-inset ring-hairline text-[12px] text-content transition-colors active:scale-[0.98] disabled:opacity-35 [&_svg]:h-5 [&_svg]:w-5 [&_svg]:stroke-[1.6]";
+    "flex h-[84px] flex-col items-center justify-center gap-2 rounded-2xl bg-tile ring-1 ring-inset ring-hairline text-[12px] text-content transition-colors active:scale-[0.98] disabled:opacity-35 [&_svg]:h-5 [&_svg]:w-5";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

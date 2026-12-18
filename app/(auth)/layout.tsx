@@ -55,7 +55,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                     </p>
                     <p className="truncate text-[11.5px] text-content-3">Maya Chen requesting to join · 6 invited</p>
                   </div>
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-mint text-mint-on">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-brand-on">
                     <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
                   </span>
                 </div>
@@ -142,7 +142,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 function ThreadRow({ dot, children }: { dot: "signal" | "mint"; children: React.ReactNode }) {
   return (
     <div className="relative flex items-center gap-4">
-      <span className={dot === "signal" ? "relative z-10 ml-3 h-2.5 w-2.5 shrink-0 rounded-full bg-signal ring-[3px] ring-sheet" : "relative z-10 ml-3 h-2.5 w-2.5 shrink-0 rounded-full bg-mint ring-[3px] ring-sheet"} />
+      <span className={dot === "signal" ? "relative z-10 ml-3 h-2.5 w-2.5 shrink-0 rounded-full bg-signal ring-[3px] ring-sheet" : "relative z-10 ml-3 h-2.5 w-2.5 shrink-0 rounded-full bg-brand ring-[3px] ring-sheet"} />
       {children}
     </div>
   );

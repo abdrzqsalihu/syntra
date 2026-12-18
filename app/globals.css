@@ -12,15 +12,16 @@
    near-neutral Ink/Slate (dark) or Cloud (light) with only a faint violet
    undertone; the three brand violets now carry distinct jobs instead of all
    competing for the same elements:
-     - brand (Soft Violet) is Syntra's primary visual expression -- the logo,
-       the persistent "New meeting" affordance and other identity touches.
-       It is a fill colour (paired with dark ink text/icons), not inline text.
-     - signal (Electric Violet) is reserved for the single most important
-       action on a screen (Start meeting, Join now) and focus rings --
-       powerful because it is rare, not because it is everywhere.
-     - mint (Periwinkle) backs secondary emphasis: selected nav/calendar
-       dates, badges, counts and secondary chart data -- never inline text,
-       since neither violet is readably safe as small text in both themes.
+     - brand (Soft Violet) is the identity AND every selected/active state:
+       the logo, the active nav item (a tint), selected dates and tabs,
+       switches/checkboxes, badges and counts, status rails, chart data and
+       tonal washes. Solid fills pair with dark ink (on-brand); tints use
+       brand at low opacity with neutral text.
+     - signal (#7658D6, a deeper sibling of Soft Violet) is only for primary actions -- New meeting,
+       Start meeting, Join, Send -- plus focus rings and the speaking ring.
+     - Two colours, related by opacity rather than by extra shades. mint
+       (Periwinkle) is no longer used for UI states; neither violet is used
+       as small inline text, since neither reads safely in both themes.
    canvas = the floor, sheet = panels, sunken = wells inside panels,
    tile = raised controls, float = menus/popovers that sit above panels.
    signal-soft (Lavender Mist) backs subtle tinted selected-state surfaces;
@@ -33,15 +34,16 @@
   --sy-sheet: 27 26 34;
   --sy-sunken: 13 13 17;
   --sy-tile: 38 36 46;
+  --sy-raised: 38 36 46;
   --sy-float: 46 44 56;
   --sy-hairline: 42 40 50;
   --sy-hairline-strong: 56 53 65;
   --sy-content: 245 243 248;
   --sy-content-2: 170 166 179;
-  --sy-content-3: 124 119 134;
+  --sy-content-3: 142 137 152;
   --sy-brand: 143 124 206;
   --sy-on-brand: 26 22 36;
-  --sy-signal: 102 25 244;
+  --sy-signal: 118 88 214;
   --sy-signal-soft: 42 32 74;
   --sy-on-signal: 245 243 248;
   --sy-mint: 185 176 232;
@@ -62,17 +64,18 @@
   color-scheme: light;
   --sy-canvas: 247 246 250;
   --sy-sheet: 255 255 255;
-  --sy-sunken: 240 238 245;
-  --sy-tile: 232 229 240;
+  --sy-sunken: 244 243 247;
+  --sy-tile: 236 235 241;
+  --sy-raised: 255 255 255;
   --sy-float: 255 255 255;
-  --sy-hairline: 224 221 232;
-  --sy-hairline-strong: 207 201 220;
+  --sy-hairline: 228 227 234;
+  --sy-hairline-strong: 210 208 218;
   --sy-content: 37 34 45;
   --sy-content-2: 119 115 129;
-  --sy-content-3: 154 150 166;
+  --sy-content-3: 138 134 150;
   --sy-brand: 143 124 206;
   --sy-on-brand: 26 22 36;
-  --sy-signal: 102 25 244;
+  --sy-signal: 118 88 214;
   --sy-signal-soft: 217 210 242;
   --sy-on-signal: 255 255 255;
   --sy-mint: 185 176 232;
@@ -90,17 +93,18 @@
     color-scheme: light;
     --sy-canvas: 247 246 250;
     --sy-sheet: 255 255 255;
-    --sy-sunken: 240 238 245;
-    --sy-tile: 232 229 240;
+    --sy-sunken: 244 243 247;
+    --sy-tile: 236 235 241;
+    --sy-raised: 255 255 255;
     --sy-float: 255 255 255;
-    --sy-hairline: 224 221 232;
-    --sy-hairline-strong: 207 201 220;
+    --sy-hairline: 228 227 234;
+    --sy-hairline-strong: 210 208 218;
     --sy-content: 37 34 45;
     --sy-content-2: 119 115 129;
-    --sy-content-3: 154 150 166;
+    --sy-content-3: 138 134 150;
     --sy-brand: 143 124 206;
     --sy-on-brand: 26 22 36;
-    --sy-signal: 102 25 244;
+    --sy-signal: 118 88 214;
     --sy-signal-soft: 217 210 242;
     --sy-on-signal: 255 255 255;
     --sy-mint: 185 176 232;
@@ -123,15 +127,16 @@
   --sy-sheet: 27 26 34;
   --sy-sunken: 13 13 17;
   --sy-tile: 38 36 46;
+  --sy-raised: 38 36 46;
   --sy-float: 46 44 56;
   --sy-hairline: 42 40 50;
   --sy-hairline-strong: 56 53 65;
   --sy-content: 245 243 248;
   --sy-content-2: 170 166 179;
-  --sy-content-3: 124 119 134;
+  --sy-content-3: 142 137 152;
   --sy-brand: 143 124 206;
   --sy-on-brand: 26 22 36;
-  --sy-signal: 102 25 244;
+  --sy-signal: 118 88 214;
   --sy-signal-soft: 42 32 74;
   --sy-on-signal: 245 243 248;
   --sy-mint: 185 176 232;
@@ -182,8 +187,16 @@
 .tone-signal {
   background-image:
     radial-gradient(rgb(var(--sy-content) / 0.05) 1px, transparent 1.2px),
-    linear-gradient(150deg, rgb(var(--sy-signal) / 0.08), rgb(var(--sy-signal) / 0.02) 45%, transparent 70%);
+    linear-gradient(150deg, rgb(var(--sy-brand) / 0.13), rgb(var(--sy-brand) / 0.03) 45%, transparent 70%);
   background-size: 16px 16px, 100% 100%;
+}
+:root[data-theme="light"] .tone-signal {
+  background-image: none;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .tone-signal {
+    background-image: none;
+  }
 }
 .tone-danger {
   background-image:
@@ -196,6 +209,28 @@
 .cl-rootBox *,
 .str-video * {
   box-shadow: none !important;
+}
+
+/*
+ * Iconography: one thin line weight for every Lucide icon in the product.
+ * Lucide's default is 2 and call sites had drifted between 1.2 and 3; this
+ * CSS beats the stroke-width attribute, so per-icon strokeWidth props no
+ * longer matter -- change the weight here, not at the call site.
+ */
+.lucide {
+  stroke-width: 1.2;
+}
+/* Small glyphs (12-14px) get a little more weight so they don't fade out. */
+.lucide:is(.h-3, .h-3\.5, .size-3, .size-3\.5, [width="11"], [width="12"], [width="13"], [width="14"]) {
+  stroke-width: 1.35;
+}
+/* A checkmark inside a filled checkbox or selected chip has to read at a glance. */
+.lucide-check:is(.h-3, .h-3\.5) {
+  stroke-width: 1.75;
+}
+/* Filled glyphs (play, pause) are drawn by fill alone and keep no outline. */
+.lucide[stroke-width="0"] {
+  stroke-width: 0;
 }
 
 /* SplitText line masks keep descenders from being clipped. */
@@ -399,17 +434,17 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 /* ======== Studio: Stream's call UI mapped to the room tokens ======== */
 .str-video.syntra-call {
   font-family: var(--font-sans), system-ui, sans-serif;
-  --str-video__primary-color: #6619f4;
-  --str-video__secondary-color: #b9b0e8;
-  --str-video__text-color1: #f7f5fb;
-  --str-video__text-color2: rgb(247 245 251 / 0.66);
-  --str-video__text-color3: rgb(247 245 251 / 0.44);
-  --str-video__background-color0: #0f0c17;
-  --str-video__background-color1: #1a1726;
-  --str-video__background-color2: #211c2e;
-  --str-video__background-color4: #0f0c17;
-  --str-video__background-color5: #211c2e;
-  --str-video__danger-color: #ef5a4c;
+  --str-video__primary-color: rgb(var(--sy-signal));
+  --str-video__secondary-color: rgb(var(--sy-brand));
+  --str-video__text-color1: rgb(var(--sy-content));
+  --str-video__text-color2: rgb(var(--sy-content) / 0.66);
+  --str-video__text-color3: rgb(var(--sy-content) / 0.44);
+  --str-video__background-color0: rgb(var(--sy-canvas));
+  --str-video__background-color1: rgb(var(--sy-sheet));
+  --str-video__background-color2: rgb(var(--sy-tile));
+  --str-video__background-color4: rgb(var(--sy-canvas));
+  --str-video__background-color5: rgb(var(--sy-tile));
+  --str-video__danger-color: rgb(var(--sy-danger));
   --str-video__border-radius-sm: 8px;
   --str-video__border-radius-md: 12px;
   --str-video__border-radius-lg: 14px;
@@ -418,7 +453,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 /* Tiles: no border, the face is the object. The speaker gets the one Electric Violet ring in the room. */
 .syntra-call .str-video__participant-view {
   border-radius: 16px;
-  background: #211c2e;
+  background: rgb(var(--sy-tile));
   border: 0;
   overflow: hidden;
   transition: outline-color 260ms cubic-bezier(.2,.8,.2,1);
@@ -428,21 +463,21 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 }
 /* The speaker gets the one Electric Violet ring in the room, drawn just inside the edge. */
 .syntra-call .str-video__participant-view--speaking {
-  outline-color: #6619f4;
+  outline-color: rgb(var(--sy-signal));
 }
 @keyframes tile-in {
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: none; }
 }
 .syntra-call .str-video__video-placeholder {
-  background: radial-gradient(120% 90% at 50% 40%, #2a2438 0%, #211c2e 60%, #1a1726 100%);
+  background: radial-gradient(120% 90% at 50% 40%, rgb(var(--sy-float)) 0%, rgb(var(--sy-tile)) 60%, rgb(var(--sy-sheet)) 100%);
 }
 .syntra-call .str-video__participant-details {
   left: 10px;
   bottom: 8px;
   padding: 0;
   background: none;
-  color: #f7f5fb;
+  color: rgb(var(--sy-content));
   font-size: 12px;
   font-weight: 500;
 }
@@ -452,7 +487,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   background: none;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgb(15 12 23 / 0.72);
+  background: rgb(var(--sy-canvas) / 0.72);
 }
 .syntra-call .str-video__participant-view::after {
   content: "";
@@ -637,16 +672,16 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 
 /* Avatars (camera off): a quiet raised disc; Electric Violet is reserved for the speaker ring */
 .syntra-call .str-video__avatar--initials-fallback {
-  background-color: #2c2632;
+  background-color: rgb(var(--sy-tile));
   border: 1px solid rgb(255 255 255 / 0.08);
-  color: #f7f5fb;
+  color: rgb(var(--sy-content));
   font-weight: 600;
 }
 
 .syntra-call .str-video__video-placeholder .str-video__video-placeholder__initials-fallback {
-  background-color: #2c2632;
+  background-color: rgb(var(--sy-tile));
   border: 1px solid rgb(255 255 255 / 0.08);
-  color: #f7f5fb;
+  color: rgb(var(--sy-content));
 }
 @media (max-width: 767px) {
   .syntra-call .str-video__speaker-layout--variant-bottom .str-video__speaker-layout__participants-bar .str-video__video-placeholder__initials-fallback,
@@ -676,7 +711,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   border: 0;
   border-radius: 0;
   padding: 0;
-  color: #f7f5fb;
+  color: rgb(var(--sy-content));
   height: 100%;
 }
 .syntra-call .str-video__participant-list-header {
@@ -717,12 +752,12 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(247 245 251 / 0.42);
+  color: rgb(var(--sy-content) / 0.42);
   padding-bottom: 0;
   margin-bottom: 8px;
 }
 .syntra-call .str-video__dropdown-selected {
-  background: #1a1726;
+  background: rgb(var(--sy-sheet));
   border: 1px solid rgb(255 255 255 / 0.09);
   border-radius: 8px;
   min-height: 40px;
@@ -733,7 +768,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 }
 .syntra-call .str-video__device-settings__option--selected,
 .syntra-call .str-video__dropdown-select__option--selected {
-  color: #6619f4;
+  color: rgb(var(--sy-brand));
 }
 
 /* animation */

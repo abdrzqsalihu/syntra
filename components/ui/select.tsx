@@ -84,7 +84,7 @@ const SelectItem = React.forwardRef<
   >
     <span className="absolute left-2.5 flex h-2 w-2 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <span className="block h-1.5 w-1.5 rounded-full bg-signal" />
+        <span className="block h-1.5 w-1.5 rounded-full bg-brand" />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

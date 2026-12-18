@@ -42,7 +42,7 @@ export type KeyTone = "idle" | "off" | "on" | "live" | "danger";
 
 /**
  * A control key: a rounded square tile with its label underneath, grouped
- * on the call's control bar. Off states turn red, active states Electric Violet,
+ * on the call's control bar. Off states turn red, active states Soft Violet,
  * recording gets the red tally, leave is solid red.
  */
 export const ConsoleKey = forwardRef<
@@ -68,11 +68,11 @@ export const ConsoleKey = forwardRef<
     >
       <span
         className={cn(
-          "grid place-items-center rounded-2xl transition-[background-color,color,transform] duration-150 group-active/key:scale-95 [&_svg]:h-[20px] [&_svg]:w-[20px] [&_svg]:stroke-[1.7]",
+          "grid place-items-center rounded-2xl transition-[background-color,color,transform] duration-150 group-active/key:scale-95 [&_svg]:h-[20px] [&_svg]:w-[20px]",
           compact ? "h-11 w-11" : "h-12 w-12",
           tone === "idle" && "bg-tile text-content ring-1 ring-inset ring-hairline group-hover/key:bg-tile/70 group-hover/key:ring-hairline-strong",
           tone === "off" && "bg-danger/15 text-danger ring-1 ring-inset ring-danger/25",
-          tone === "on" && "bg-signal text-signal-on ",
+          tone === "on" && "bg-brand/15 text-brand ring-1 ring-inset ring-brand/40",
           tone === "live" && "bg-danger/15 text-danger ring-1 ring-inset ring-danger/40",
           tone === "danger" && "bg-danger text-white  group-hover/key:bg-danger/90"
         )}
@@ -81,7 +81,7 @@ export const ConsoleKey = forwardRef<
       </span>
       {!compact && <span className={cn("text-[11px] font-semibold leading-none", tone === "off" || tone === "live" ? "text-danger" : "text-content-2")}>{legend}</span>}
       {badge !== undefined && badge !== null && (
-        <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1 text-[10px] font-bold text-signal-on ring-2 ring-canvas">{badge}</span>
+        <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-brand-on ring-2 ring-canvas">{badge}</span>
       )}
     </button>
   );

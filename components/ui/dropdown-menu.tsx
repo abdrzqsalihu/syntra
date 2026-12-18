@@ -104,7 +104,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   >
     <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <Check className="!text-signal" />
+        <Check className="!text-brand" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
@@ -113,7 +113,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
 DropdownMenuCheckboxItem.displayName =
   DropdownMenuPrimitive.CheckboxItem.displayName
 
-// Radio items mark the chosen row with the Electric Violet dot used across the shell.
+// Radio items mark the chosen row with the Soft Violet dot used across the shell.
 const DropdownMenuRadioItem = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.RadioItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>
@@ -125,7 +125,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   >
     <span className="absolute left-2.5 flex h-2 w-2 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <span className="block h-1.5 w-1.5 rounded-full bg-signal" />
+        <span className="block h-1.5 w-1.5 rounded-full bg-brand" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}

@@ -35,6 +35,7 @@ const config = {
         sheet: "rgb(var(--sy-sheet) / <alpha-value>)",
         sunken: "rgb(var(--sy-sunken) / <alpha-value>)",
         tile: "rgb(var(--sy-tile) / <alpha-value>)",
+        raised: "rgb(var(--sy-raised) / <alpha-value>)",
         hairline: {
           DEFAULT: "rgb(var(--sy-hairline) / <alpha-value>)",
           strong: "rgb(var(--sy-hairline-strong) / <alpha-value>)",

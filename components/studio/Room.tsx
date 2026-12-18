@@ -251,7 +251,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
             <span className="h-1 w-1 rounded-full bg-content-3" />
             <span className="font-mono">{timecode(elapsed)}</span>
             <span className="relative hidden h-4 overflow-hidden sm:block">
-              <span ref={tickerEl} className="block font-semibold text-signal opacity-0" aria-live="polite">
+              <span ref={tickerEl} className="block font-semibold text-brand opacity-0" aria-live="polite">
                 · {ticker?.text}
               </span>
             </span>

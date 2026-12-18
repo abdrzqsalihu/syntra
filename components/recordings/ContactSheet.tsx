@@ -172,7 +172,7 @@ export default function ContactSheet({ recordings, failed }: { recordings: MyRec
             <button
               key={s}
               onClick={() => swap(() => setStatus(s))}
-              className={cn("-mb-px h-10 border-b-2 text-[13.5px] font-bold capitalize transition-colors", status === s ? "border-signal text-content" : "border-transparent text-content-3 hover:text-content-2")}
+              className={cn("-mb-px h-10 border-b-2 text-[13.5px] font-bold capitalize transition-colors", status === s ? "border-brand text-content" : "border-transparent text-content-3 hover:text-content-2")}
             >
               {s === "all" ? "All" : s}
               <span className="ml-1.5 text-[11.5px] text-content-3">{s === "all" ? recordings.length : recordings.filter((r) => r.status === s).length}</span>

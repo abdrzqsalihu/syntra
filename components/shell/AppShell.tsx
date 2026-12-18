@@ -76,10 +76,10 @@ function NavRow({ item, active, collapsed }: { item: NavItem; active: boolean; c
         active ? "text-content" : "text-content-2 hover:text-content"
       )}
     >
-      <Icon className={cn("h-[18px] w-[18px] shrink-0 transition-colors", active ? "text-content" : "text-content-3 group-hover:text-content-2")} strokeWidth={1.8} />
+      <Icon className={cn("h-[18px] w-[18px] shrink-0 transition-colors", active ? "text-brand" : "text-content-2 group-hover:text-content")} strokeWidth={1.8} />
       {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
       {!collapsed && item.badge}
-      {collapsed && item.badge ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-mint ring-2 ring-sheet" /> : null}
+      {collapsed && item.badge ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-sheet" /> : null}
     </Link>
   );
   return collapsed ? (
@@ -162,7 +162,7 @@ function Sidebar() {
 
   const count = (n: number, tone: "signal" | "live" = "signal") =>
     n > 0 ? (
-      <span data-label className={cn("grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", tone === "live" ? "bg-danger text-white" : "bg-mint text-mint-on")}>
+      <span data-label className={cn("grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", tone === "live" ? "bg-danger text-white" : "bg-brand text-brand-on")}>
         {tone === "live" ? "Live" : n}
       </span>
     ) : undefined;
@@ -254,7 +254,7 @@ function Sidebar() {
         {!collapsed ? (
           <div data-label className="mt-3 flex shrink-0 gap-2">
             <button onClick={openPalette} className="flex h-10 flex-1 items-center gap-2 rounded-xl bg-sunken px-3 text-[12.5px] font-semibold text-content-2 ring-1 ring-inset ring-hairline transition-colors hover:text-content hover:ring-hairline-strong">
-              <Zap className="h-4 w-4 text-content-3" strokeWidth={1.8} />
+              <Zap className="h-4 w-4 text-content-2" strokeWidth={1.8} />
               Quick actions
               <Kbd className="ml-auto">⌘K</Kbd>
             </button>
@@ -272,16 +272,16 @@ function Sidebar() {
           </Hint>
         )}
 
-        {/* primary action -- Soft Violet (brand), distinct from Electric Violet's in-context "Start meeting" so the two don't compete */}
+        {/* primary action -- Electric Violet, the same primary-action language as every Start/Join/Schedule button */}
         <NewMeetingMenu
           side="right"
           trigger={
             collapsed ? (
-              <button className="mx-auto mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-brand-on" aria-label="New meeting">
+              <button className="mx-auto mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-signal text-signal-on transition-colors hover:bg-signal/90" aria-label="New meeting">
                 <Plus className="h-5 w-5" strokeWidth={2.2} />
               </button>
             ) : (
-              <button className="group mt-2 flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand text-[13.5px] font-bold text-brand-on transition-[filter] hover:brightness-110">
+              <button className="group mt-2 flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-signal text-[13.5px] font-bold text-signal-on transition-colors hover:bg-signal/90">
                 <Plus className="h-[18px] w-[18px] transition-transform duration-300 ease-enter group-data-[state=open]:rotate-45" strokeWidth={2.2} />
                 <span data-label>New meeting</span>
               </button>
@@ -291,7 +291,7 @@ function Sidebar() {
 
         {/* navigation */}
         <div ref={navBox} className="relative">
-          <span ref={pill} className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-xl bg-content/[0.07] opacity-0 ring-1 ring-inset ring-hairline" aria-hidden />
+          <span ref={pill} className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-xl bg-brand/[0.14] opacity-0 ring-1 ring-inset ring-brand/25" aria-hidden />
           <SectionLabel collapsed={collapsed}>Overview</SectionLabel>
           <nav className="flex flex-col gap-0.5">
             {main.map((item) => (
@@ -330,7 +330,7 @@ function Sidebar() {
                   }}
                   className={cn(
                     "flex h-9 w-full items-center gap-2.5 rounded-xl px-1.5 text-left text-[13px] font-semibold transition-colors hover:bg-content/[0.05]",
-                    workspace?.id === w.id ? "text-content" : "text-content-2"
+                    workspace?.id === w.id ? "bg-brand/[0.10] text-content" : "text-content-2"
                   )}
                 >
                   <WorkspaceGlyph name={w.name} size={22} />
@@ -357,13 +357,13 @@ function Sidebar() {
               collapsed ? (
                 <button className="relative grid h-11 w-11 place-items-center rounded-full text-content-3 hover:text-content" aria-label="Notifications">
                   <Bell className="h-[18px] w-[18px]" strokeWidth={1.8} />
-                  {unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-mint ring-2 ring-sheet" />}
+                  {unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand ring-2 ring-sheet" />}
                 </button>
               ) : (
                 <button className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-semibold text-content-2 transition-colors hover:bg-content/[0.05] hover:text-content data-[state=open]:text-content">
                   <Bell className="h-[18px] w-[18px] text-content-3" strokeWidth={1.8} />
                   <span className="flex-1 text-left">Notifications</span>
-                  {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-mint px-1.5 text-[10.5px] font-bold text-mint-on">{unread > 99 ? "99+" : unread}</span>}
+                  {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[10.5px] font-bold text-brand-on">{unread > 99 ? "99+" : unread}</span>}
                 </button>
               )
             }
@@ -447,7 +447,7 @@ function TopBar() {
           {(unread) => (
             <button className="relative grid h-10 w-10 place-items-center rounded-full bg-sheet text-content-2 ring-1 ring-inset ring-hairline transition-colors hover:text-content hover:ring-hairline-strong lg:hidden" aria-label="Notifications">
               <Bell className="h-[18px] w-[18px]" strokeWidth={1.8} />
-              {unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-mint ring-2 ring-sheet" />}
+              {unread > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand ring-2 ring-sheet" />}
             </button>
           )}
         </NotificationPopover>
@@ -489,7 +489,7 @@ function BottomTabs() {
           align="center"
           side="top"
           trigger={
-            <button className="grid h-12 w-12 place-items-center rounded-full bg-brand text-brand-on" aria-label="New meeting">
+            <button className="grid h-12 w-12 place-items-center rounded-full bg-signal text-signal-on transition-colors hover:bg-signal/90" aria-label="New meeting">
               <Plus className="h-5 w-5" strokeWidth={2.3} />
             </button>
           }

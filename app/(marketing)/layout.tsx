@@ -1,32 +1,20 @@
-import { Fraunces, Instrument_Serif } from "next/font/google";
 import SiteFooter from "@/components/marketing/SiteFooter";
 import SiteHeader from "@/components/marketing/SiteHeader";
 import SmoothScroll from "@/components/SmoothScroll";
 
-// Marketing-only type on top of the product's Instrument Sans.
-// Instrument Serif: condensed, high-contrast headline voice (hero, section titles, closing).
-// Fraunces: softer editorial voice (statement, step and row titles).
-const headline = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-headline",
-});
-
-const display = Fraunces({
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-  axes: ["SOFT", "WONK", "opsz"],
-  variable: "--font-display",
-});
-
+/**
+ * The marketing site now runs on the product's own type (Manrope) and
+ * colour tokens (--sy-*), not the old editorial Fraunces/Instrument Serif
+ * voice on a fixed plum-950 floor. It reads as the front door of the real
+ * product rather than a separate brand exercise.
+ */
 export default function MarketingLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className={`${display.variable} ${headline.variable} relative bg-plum-950 text-white`}>
+    <div className="relative bg-canvas text-content">
       <SiteHeader />
       <main>{children}</main>
       <SiteFooter />

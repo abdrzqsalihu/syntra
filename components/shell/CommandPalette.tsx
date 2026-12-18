@@ -41,7 +41,7 @@ function Item({
       onSelect={onSelect}
       className="group flex h-10 cursor-default items-center gap-3 rounded-xl px-3 text-[13px] font-semibold text-content-2 outline-none data-[selected=true]:bg-content/[0.06] data-[selected=true]:text-content"
     >
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-transparent group-data-[selected=true]:bg-signal" aria-hidden />
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-transparent group-data-[selected=true]:bg-brand" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {meta && <span className="shrink-0 font-mono text-[10.5px] text-content-3">{meta}</span>}
     </Command.Item>

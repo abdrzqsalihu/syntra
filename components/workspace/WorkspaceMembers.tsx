@@ -218,7 +218,7 @@ export default function WorkspaceMembers({
                   <div className="min-w-0">
                     <p className="truncate text-[13.5px] font-bold text-content">
                       {m.name}
-                      {m.userId === meId && <span className="ml-1.5 text-[11.5px] font-semibold text-signal">You</span>}
+                      {m.userId === meId && <span className="ml-1.5 text-[11.5px] font-semibold text-content-3">You</span>}
                     </p>
                     <p className="truncate text-[12px] text-content-3">{m.email}</p>
                   </div>

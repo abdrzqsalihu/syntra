@@ -35,7 +35,7 @@ function inView(m: MyMeeting, view: View) {
 
 /**
  * Meetings: a schedule, not a table. Days stack in one panel with the time
- * in a mono column and a coloured rail per row (Periwinkle upcoming, red live,
+ * in a mono column and a coloured rail per row (Soft Violet upcoming, red live,
  * grey done); a month calendar on the right doubles as a day filter.
  */
 export default function MeetingsLedger({
@@ -162,11 +162,11 @@ export default function MeetingsLedger({
               }}
               className={cn(
                 "flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold capitalize transition-colors",
-                view === v && !day ? "bg-mint text-mint-on" : "text-content-2 hover:text-content"
+                view === v && !day ? "bg-brand text-brand-on" : "text-content-2 hover:text-content"
               )}
             >
               {v}
-              <span className={cn("rounded-full px-1.5 text-[11px]", view === v && !day ? "bg-white/20" : "bg-tile text-content-3")}>{counts[v]}</span>
+              <span className={cn("rounded-full px-1.5 text-[11px]", view === v && !day ? "bg-brand-on/15" : "bg-tile text-content-3")}>{counts[v]}</span>
             </button>
           ))}
         </div>
@@ -190,7 +190,7 @@ export default function MeetingsLedger({
         </Select>
 
         {day && (
-          <button onClick={() => setDay(null)} className="flex h-9 items-center gap-1.5 rounded-full bg-mint/25 px-3.5 text-[13px] font-semibold text-content-2">
+          <button onClick={() => setDay(null)} className="flex h-9 items-center gap-1.5 rounded-full bg-brand/15 px-3.5 text-[13px] font-semibold text-content ring-1 ring-inset ring-brand/25">
             {day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}
             <X className="h-3.5 w-3.5" />
           </button>
@@ -289,7 +289,7 @@ function Row({ m, view, now }: { m: MyMeeting; view: View; now: Date }) {
           </span>
           {ended && m.startedAt && m.endedAt && <span className="block font-mono text-[10.5px] text-content-3">{span(m.startedAt, m.endedAt)}</span>}
         </span>
-        <span className={cn("h-10 rounded-full", live ? "bg-danger" : cancelled || ended ? "bg-content-3/30" : "bg-mint")} />
+        <span className={cn("h-10 rounded-full", live ? "bg-danger" : cancelled || ended ? "bg-content-3/30" : "bg-brand")} />
         <span className="min-w-0">
           <span className={cn("block truncate text-[14px] font-bold", cancelled ? "text-content-3 line-through" : "text-content")}>{m.title}</span>
           <span className="mt-1 flex items-center gap-2 text-[12px] text-content-3">
@@ -307,7 +307,7 @@ function Row({ m, view, now }: { m: MyMeeting; view: View; now: Date }) {
         <span className="flex items-center gap-1.5">
           {ended && (
             <span className="hidden items-center gap-1.5 md:flex">
-              {m.decisionCount > 0 && <Pill tone="mint">{m.decisionCount} decided</Pill>}
+              {m.decisionCount > 0 && <Pill tone="brand">{m.decisionCount} decided</Pill>}
               {m.openTaskCount > 0 && <Pill tone="warn">{m.openTaskCount} open</Pill>}
               {m.recordingCount > 0 && <Pill>Recording</Pill>}
             </span>
@@ -330,7 +330,7 @@ function Row({ m, view, now }: { m: MyMeeting; view: View; now: Date }) {
   );
 }
 
-/** Month grid: dots mark days with meetings, today is ringed, the selected day is solid Periwinkle -- a calendar selection is secondary emphasis, not an action, so it stays off Electric Violet. */
+/** Month grid: dots mark days with meetings, today is ringed, the selected day is solid Soft Violet -- a calendar selection is secondary emphasis, not an action, so it stays off Electric Violet. */
 function MonthCalendar({ meetings, now, selected, onSelect }: { meetings: MyMeeting[]; now: Date; selected: Date | null; onSelect: (d: Date | null) => void }) {
   const [cursor, setCursor] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const grid = useRef<HTMLDivElement>(null);
@@ -395,13 +395,13 @@ function MonthCalendar({ meetings, now, selected, onSelect }: { meetings: MyMeet
                 onClick={() => onSelect(sel ? null : d)}
                 className={cn(
                   "relative flex aspect-square flex-col items-center justify-center rounded-full text-[12.5px] font-semibold transition-colors",
-                  sel ? "bg-mint text-mint-on" : today ? "text-content ring-1 ring-inset ring-mint" : inMonth ? "text-content-2 hover:bg-content/[0.06]" : "text-content-3/50 hover:bg-content/[0.04]"
+                  sel ? "bg-brand text-brand-on" : today ? "text-content ring-1 ring-inset ring-brand" : inMonth ? "text-content-2 hover:bg-content/[0.06]" : "text-content-3/50 hover:bg-content/[0.04]"
                 )}
                 aria-label={`${d.toDateString()}${mark ? `, ${mark.n} meetings` : ""}`}
                 aria-pressed={!!sel}
               >
                 {d.getDate()}
-                {mark && <span className={cn("absolute bottom-1.5 h-1 w-1 rounded-full", sel ? "bg-mint-on" : mark.live ? "bg-danger" : "bg-mint")} />}
+                {mark && <span className={cn("absolute bottom-1.5 h-1 w-1 rounded-full", sel ? "bg-brand-on" : mark.live ? "bg-danger" : "bg-brand")} />}
               </button>
             );
           })}

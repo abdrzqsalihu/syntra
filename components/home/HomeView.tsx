@@ -132,7 +132,7 @@ export default function HomeView({
       <PageHeader
         eyebrow={
           <>
-            <span className={cn("h-1.5 w-1.5 rounded-full", live.length ? "animate-pulse-live bg-danger" : "bg-mint")} />
+            <span className={cn("h-1.5 w-1.5 rounded-full", live.length ? "animate-pulse-live bg-danger" : "bg-brand")} />
             {live.length ? `${live.length} live now` : todayCount ? `${todayCount} on today's schedule` : "Nothing scheduled today"}
           </>
         }
@@ -167,23 +167,26 @@ export default function HomeView({
           {kpis && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {kpis.map((k) => (
-                <Panel key={k.label} data-enter className="bg-tile p-4">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full ring-1 ring-inset ring-hairline-strong">
-                      <k.icon className="h-[18px] w-[18px] text-content-2" strokeWidth={1.8} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-[12px] font-semibold text-content-3">{k.label}</p>
-                      <p className="text-[22px] font-bold leading-tight tracking-head text-content">{k.value}</p>
-                    </div>
+                <Panel key={k.label} data-enter className="bg-raised p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-[12.5px] font-semibold text-content-2">{k.label}</p>
+                    <k.icon className="h-4 w-4 shrink-0 text-content-3" strokeWidth={1.8} aria-hidden />
                   </div>
-                  {k.delta !== null ? (
-                    <p className={cn("mt-3 text-[11.5px] font-semibold", k.delta > 0 ? "text-ok" : k.delta < 0 ? "text-warn" : "text-content-3")}>
-                      {k.delta > 0 ? "↑" : k.delta < 0 ? "↓" : "→"} {Math.abs(k.delta)}% <span className="font-medium text-content-3">vs last week</span>
-                    </p>
-                  ) : (
-                    <p className="mt-3 text-[11.5px] font-medium text-content-3">{tasks.filter((t) => t.dueAt && dayDiff(t.dueAt, now) < 0).length} overdue</p>
-                  )}
+                  <p className="tnum mt-2.5 text-[28px] font-bold leading-none tracking-head text-content">{k.value}</p>
+                  <div className="mt-3 border-t border-hairline pt-2.5 text-[11.5px] font-medium text-content-3">
+                    {k.delta === null ? (
+                      <>{tasks.filter((t) => t.dueAt && dayDiff(t.dueAt, now) < 0).length} overdue</>
+                    ) : k.delta === 0 ? (
+                      <>Same as last week</>
+                    ) : (
+                      <>
+                        <span className={cn("font-semibold", k.delta > 0 ? "text-ok" : "text-warn")}>
+                          {k.delta > 0 ? "Up" : "Down"} {Math.abs(k.delta)}%
+                        </span>{" "}
+                        on last week
+                      </>
+                    )}
+                  </div>
                 </Panel>
               ))}
             </div>
@@ -365,7 +368,7 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
   return (
     <Panel data-enter className={cn("flex flex-col overflow-hidden p-6", isLive ? "tone-danger" : "tone-signal")}>
       <div className="flex items-center justify-between gap-3">
-        {isLive ? <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse-live rounded-full bg-danger" /> Live now</Pill> : <Pill tone="mint">Next up</Pill>}
+        {isLive ? <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse-live rounded-full bg-danger" /> Live now</Pill> : <Pill tone="brand">Next up</Pill>}
         <span className="truncate text-[12px] font-semibold text-content-3">{meeting.workspaceName ?? "Personal"}</span>
       </div>
 
@@ -425,7 +428,7 @@ function QuickActions() {
       disabled={disabled}
       className="group flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:bg-content/[0.04] disabled:opacity-50"
     >
-      <span className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-2xl [&_svg]:h-5 [&_svg]:w-5", tone === "signal" ? "bg-signal text-signal-on" : "bg-tile text-content ring-1 ring-inset ring-hairline")}>
+      <span className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-2xl [&_svg]:h-5 [&_svg]:w-5", tone === "signal" ? "bg-brand/15 text-brand ring-1 ring-inset ring-brand/30" : "bg-tile text-content ring-1 ring-inset ring-hairline")}>
         {icon}
       </span>
       <span className="min-w-0 flex-1">
@@ -503,12 +506,12 @@ function Today({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
               onClick={() => setDay(d)}
               className={cn(
                 "flex flex-col items-center gap-1 rounded-2xl py-2 transition-colors",
-                sel ? "bg-mint text-mint-on" : isSameDay(d, now) ? "bg-tile text-content" : "text-content-2 hover:bg-content/[0.05]"
+                sel ? "bg-brand text-brand-on" : isSameDay(d, now) ? "bg-tile text-content" : "text-content-2 hover:bg-content/[0.05]"
               )}
             >
-              <span className={cn("text-[10.5px] font-semibold", sel ? "text-mint-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+              <span className={cn("text-[10.5px] font-semibold", sel ? "text-brand-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
               <span className="text-[14px] font-bold">{d.getDate()}</span>
-              <span className={cn("h-1 w-1 rounded-full", has ? (sel ? "bg-mint-on" : "bg-mint") : "bg-transparent")} />
+              <span className={cn("h-1 w-1 rounded-full", has ? (sel ? "bg-brand-on" : "bg-brand") : "bg-transparent")} />
             </button>
           );
         })}
@@ -528,7 +531,7 @@ function Today({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
                     href={s === "live" ? `/meeting/${m.code ?? m.id}` : `/meetings/${m.id}`}
                     className={cn("flex items-stretch gap-3 rounded-2xl p-2.5 transition-colors hover:bg-content/[0.04]", past && "opacity-60")}
                   >
-                    <span className={cn("w-1 shrink-0 rounded-full", s === "live" ? "bg-danger" : past ? "bg-content-3/40" : "bg-mint")} />
+                    <span className={cn("w-1 shrink-0 rounded-full", s === "live" ? "bg-danger" : past ? "bg-content-3/40" : "bg-brand")} />
                     <span className="w-11 shrink-0 pt-0.5 font-mono text-[12px] font-medium text-content-2">{clock(at)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-bold text-content">{m.title}</span>

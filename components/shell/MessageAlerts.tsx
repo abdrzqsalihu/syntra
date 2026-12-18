@@ -134,7 +134,7 @@ export default function MessageAlerts() {
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[12.5px]">
                 <span className="truncate font-bold text-content">{a.senderName}</span>
-                {a.count > 1 && <span className="shrink-0 rounded-full bg-signal px-1.5 text-[10.5px] font-bold text-signal-on">{a.count} new</span>}
+                {a.count > 1 && <span className="shrink-0 rounded-full bg-brand px-1.5 text-[10.5px] font-bold text-brand-on">{a.count} new</span>}
               </p>
               <p className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug text-content-2">{a.preview}</p>
               <p className="mt-1 flex items-center gap-1 truncate text-[11.5px] text-content-3">
@@ -152,7 +152,7 @@ export default function MessageAlerts() {
               window.dispatchEvent(new Event("syntra-notifications"));
               router.push(`/meetings/${a.meetingId}#chat`);
             }}
-            className="mt-3 h-9 w-full rounded-full bg-signal text-[12.5px] font-bold text-signal-on transition-[filter] hover:brightness-110"
+            className="mt-3 h-9 w-full rounded-full bg-signal text-[12.5px] font-bold text-signal-on transition-colors hover:bg-signal/90"
           >
             Open chat
           </button>

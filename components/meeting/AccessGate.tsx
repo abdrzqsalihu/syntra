@@ -58,7 +58,7 @@ function Door({
           <div data-enter className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-tile text-content-2 ring-1 ring-inset ring-hairline">
             {mark ?? <DotMark size={30} />}
           </div>
-          <p data-enter className="mt-5 text-[12px] font-semibold text-signal">
+          <p data-enter className="mt-5 text-[12px] font-semibold text-content-2">
             {kicker}
           </p>
           <h1 data-enter className="mt-1.5 text-[24px] font-bold leading-tight tracking-head text-content">

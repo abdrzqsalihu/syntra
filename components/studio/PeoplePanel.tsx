@@ -34,7 +34,7 @@ function StateIcon({ on, OnIcon, OffIcon, label }: { on: boolean; OnIcon: typeof
 }
 
 function RoleBadge({ role }: { role: "host" | "admin" | null }) {
-  if (role === "host") return <span className="rounded-full bg-signal px-2 py-0.5 text-[10.5px] font-bold text-signal-on">Host</span>;
+  if (role === "host") return <span className="rounded-full bg-brand px-2 py-0.5 text-[10.5px] font-bold text-brand-on">Host</span>;
   if (role === "admin")
     return (
       <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold text-content-2 ring-1 ring-inset ring-hairline-strong">

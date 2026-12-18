@@ -72,7 +72,7 @@ export default function WorkspaceShelf({ workspaces, counts, openNew }: { worksp
           {workspaces.map((w, i) => {
             const current = workspaceId === w.id;
             return (
-              <Panel key={w.id} data-enter as="article" className={cn("group overflow-hidden transition-[border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-hairline-strong", current && "border-signal/50")}>
+              <Panel key={w.id} data-enter as="article" className={cn("group overflow-hidden transition-[border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-hairline-strong", current && "border-brand/50")}>
                 <Link href={`/workspaces/${w.id}`} onClick={() => setWorkspaceId(w.id)} className="block p-5">
                   <div className="flex items-start justify-between">
                     <WorkspaceGlyph name={w.name} size={48} />
@@ -87,7 +87,7 @@ export default function WorkspaceShelf({ workspaces, counts, openNew }: { worksp
                     <span className="text-[12.5px] font-semibold text-content-2">
                       {counts[w.id] ?? 0} {(counts[w.id] ?? 0) === 1 ? "meeting" : "meetings"}
                     </span>
-                    <span className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-inset ring-hairline text-content-3 transition-colors group-hover:bg-signal group-hover:text-signal-on group-hover:ring-signal">
+                    <span className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-inset ring-hairline text-content-3 transition-colors group-hover:bg-brand/15 group-hover:text-brand group-hover:ring-brand/40">
                       <ArrowUpRight className="h-4 w-4" />
                     </span>
                   </div>
@@ -98,7 +98,7 @@ export default function WorkspaceShelf({ workspaces, counts, openNew }: { worksp
           <button
             data-enter
             onClick={() => setOpen(true)}
-            className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-panel border border-dashed border-hairline-strong text-content-3 transition-colors hover:border-signal hover:text-content"
+            className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-panel border border-dashed border-hairline-strong text-content-3 transition-colors hover:border-brand hover:text-content"
           >
             <span className="grid h-12 w-12 place-items-center rounded-full bg-tile ring-1 ring-inset ring-hairline">
               <Plus className="h-5 w-5" />

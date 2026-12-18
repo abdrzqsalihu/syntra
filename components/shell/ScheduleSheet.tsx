@@ -119,14 +119,14 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
                         onClick={() => setDate(toDateInput(d))}
                         className={cn(
                           "flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-2xl py-2.5 transition-colors",
-                          sel ? "bg-mint text-mint-on " : "bg-sunken text-content ring-1 ring-inset ring-hairline hover:ring-hairline-strong"
+                          sel ? "bg-brand text-brand-on " : "bg-sunken text-content ring-1 ring-inset ring-hairline hover:ring-hairline-strong"
                         )}
                       >
-                        <span className={cn("text-[11px] font-semibold", sel ? "text-mint-on/70" : "text-content-3")}>
+                        <span className={cn("text-[11px] font-semibold", sel ? "text-brand-on/70" : "text-content-3")}>
                           {isSameDay(d, new Date()) ? "Today" : d.toLocaleDateString(undefined, { weekday: "short" })}
                         </span>
                         <span className="text-[17px] font-bold">{d.getDate()}</span>
-                        <span className={cn("text-[10.5px]", sel ? "text-mint-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { month: "short" })}</span>
+                        <span className={cn("text-[10.5px]", sel ? "text-brand-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { month: "short" })}</span>
                       </button>
                     );
                   })}

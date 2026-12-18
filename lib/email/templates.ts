@@ -1,17 +1,17 @@
 /**
  * Plain template functions, not a template-engine dependency -- Resend just
  * wants a subject/html/text triple. Kept visually consistent with Syntra's
- * Violet & Periwinkle identity (Ink/Slate surface, single Electric Violet accent) but with safe,
+ * violet identity (dark neutral surface, single #7658D6 action accent) but with safe,
  * inline-styled, table-free markup that renders correctly in Gmail/Outlook.
  */
 
-const ACCENT = "#6619F4";
-const BG = "#17141F";
-const SURFACE = "#1D1927";
-const TEXT = "#F7F5FB";
-// Electric Violet (#6619F4) is dark enough that white text on it passes AA, unlike the brighter #CB3CFF before it.
+const ACCENT = "#7658D6";
+const BG = "#111116";
+const SURFACE = "#1B1A22";
+const TEXT = "#F5F3F8";
+// White on the action violet (#7658D6) reads at about 5:1, so the button keeps white text.
 const ON_ACCENT = "#FFFFFF";
-const MUTED = "rgba(247,245,251,0.66)";
+const MUTED = "rgba(245,243,248,0.66)";
 
 function shell(opts: { preheader: string; heading: string; bodyHtml: string; ctaLabel?: string; ctaUrl?: string }): string {
   const { preheader, heading, bodyHtml, ctaLabel, ctaUrl } = opts;

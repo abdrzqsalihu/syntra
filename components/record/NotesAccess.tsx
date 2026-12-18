@@ -93,10 +93,10 @@ export default function NotesAccess({
               role="radio"
               aria-checked={visibility === o.value}
               onClick={() => setVisibility(o.value)}
-              className={cn("flex items-start gap-3 rounded-2xl p-2.5 text-left transition-colors", visibility === o.value ? "bg-signal/10 ring-1 ring-inset ring-signal/40" : "hover:bg-content/[0.04]")}
+              className={cn("flex items-start gap-3 rounded-2xl p-2.5 text-left transition-colors", visibility === o.value ? "bg-brand/12 ring-1 ring-inset ring-brand/35" : "hover:bg-content/[0.04]")}
             >
-              <span className={cn("mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2", visibility === o.value ? "ring-signal" : "ring-hairline-strong")}>
-                {visibility === o.value && <span className="h-2.5 w-2.5 rounded-full bg-signal" />}
+              <span className={cn("mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2", visibility === o.value ? "ring-brand" : "ring-hairline-strong")}>
+                {visibility === o.value && <span className="h-2.5 w-2.5 rounded-full bg-brand" />}
               </span>
               <span className="min-w-0">
                 <span className="block text-[13px] font-bold text-content">{o.label}</span>
@@ -114,7 +114,7 @@ export default function NotesAccess({
             </label>
             <ul className="mt-1 max-h-[220px] overflow-y-auto py-1">
               <li className="flex items-center gap-2.5 rounded-xl px-2 py-2 text-[12.5px] text-content-3">
-                <span className="grid h-5 w-5 place-items-center rounded-md bg-signal text-signal-on">
+                <span className="grid h-5 w-5 place-items-center rounded-md bg-brand text-brand-on">
                   <Check className="h-3 w-3" strokeWidth={3} />
                 </span>
                 {state.hostName} <span className="ml-auto text-[11px]">Host · always</span>
@@ -136,7 +136,7 @@ export default function NotesAccess({
                       className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-content/[0.04]"
                       aria-pressed={on}
                     >
-                      <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-md ring-[1.5px] ring-inset", on ? "bg-signal text-signal-on ring-signal" : "ring-content-3")}>
+                      <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-md ring-[1.5px] ring-inset", on ? "bg-brand text-brand-on ring-brand" : "ring-content-3")}>
                         {on && <Check className="h-3 w-3" strokeWidth={3} />}
                       </span>
                       <Avatar name={p.name} size={24} />

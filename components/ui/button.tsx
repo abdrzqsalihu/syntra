@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-// Pill buttons. Electric Violet for the meeting actions (start, join, schedule),
+// Pill buttons. Electric Violet (primary) for the actions that matter -- start, join, schedule --
 // "contrast" (white on dark, ink on light) for neutral primary actions,
 // "soft" (a raised tile) for secondary, ghost for tertiary. Red only for leave/end.
 const buttonVariants = cva(
@@ -19,7 +19,7 @@ const buttonVariants = cva(
         ghost: "text-content-2 hover:bg-content/[0.06] hover:text-content",
         danger: "bg-danger/10 text-danger ring-1 ring-inset ring-danger/25 hover:bg-danger/15",
         "danger-solid": "bg-danger text-white hover:bg-danger/90",
-        link: "h-auto rounded-none px-0 font-medium text-signal hover:underline",
+        link: "h-auto rounded-none px-0 font-medium text-content underline-offset-4 hover:underline",
         // Aliases kept for older call sites.
         default: "bg-signal text-signal-on hover:bg-signal/90",
         accent: "bg-signal text-signal-on hover:bg-signal/90",
@@ -71,8 +71,8 @@ const IconButton = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribute
       type="button"
       style={{ width: size, height: size, ...style }}
       className={cn(
-        "relative grid shrink-0 place-items-center rounded-full ring-1 ring-inset transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal/60 disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:stroke-[1.7]",
-        active ? "bg-signal text-signal-on ring-signal" : "bg-transparent text-content-2 ring-hairline-strong hover:bg-content/[0.06] hover:text-content",
+        "relative grid shrink-0 place-items-center rounded-full ring-1 ring-inset transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal/60 disabled:opacity-40 [&_svg]:h-[18px] [&_svg]:w-[18px]",
+        active ? "bg-brand/15 text-brand ring-brand/40" : "bg-transparent text-content-2 ring-hairline-strong hover:bg-content/[0.06] hover:text-content",
         className
       )}
       {...props}

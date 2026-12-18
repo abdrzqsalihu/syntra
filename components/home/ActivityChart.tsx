@@ -11,10 +11,9 @@ type Range = 7 | 14 | 30;
 
 /**
  * Minutes spent in meetings per day, as rounded bars on a quiet grid -- a
- * considered combination of the brand violets rather than one repeated
- * purple: quiet days sit in a faint Soft Violet tint, today holds a steady
- * Periwinkle, and only the hovered bar lifts to Electric Violet with a
- * floating readout. Bars grow in on load and when the range changes.
+ * two related tones rather than a mix of purples: days with meetings sit in
+ * a Soft Violet tint, today is solid Soft Violet, and only the bar you
+ * point at lifts to Electric Violet with a floating readout. Bars grow in on load and when the range changes.
  */
 export default function ActivityChart({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
   const [range, setRange] = useState<Range>(14);
@@ -109,9 +108,9 @@ export default function ActivityChart({ meetings, now }: { meetings: MyMeeting[]
                     hover === i
                       ? "rgb(var(--sy-signal))"
                       : today
-                        ? "rgb(var(--sy-mint))"
+                        ? "rgb(var(--sy-brand))"
                         : d.minutes
-                          ? "rgb(var(--sy-brand) / 0.38)"
+                          ? "rgb(var(--sy-brand) / 0.3)"
                           : "rgb(var(--sy-content) / 0.07)"
                   }
                 />
