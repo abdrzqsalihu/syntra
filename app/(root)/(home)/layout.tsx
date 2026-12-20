@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { default: "Syntra", template: "%s · Syntra" },
   description: "Video meetings for teams, with notes and tasks built in.",
+  // Private, per-user pages.
+  robots: { index: false, follow: false },
 };
 
 // Product pages are all server actions; the Stream client is only created in

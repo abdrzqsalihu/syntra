@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
 import ServiceWorker from "@/components/ServiceWorker";
 import { Analytics } from "@vercel/analytics/next";
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, TWITTER_IMAGE, siteUrl } from "@/lib/site";
 
 // Syntra type: Manrope for everything people read and click -- geometric,
 // open apertures, crisp at 12-14px, confident at 28px. JetBrains Mono only
@@ -24,11 +25,34 @@ export const viewport: Viewport = {
   ],
 };
 
+// Defaults for every page; public pages refine them, private ones opt out of indexing.
 export const metadata: Metadata = {
-  title: { default: "Syntra", template: "%s · Syntra" },
-  description: "Video meetings for teams, with notes and tasks built in.",
+  metadataBase: siteUrl(),
+  title: { default: SITE_NAME, template: "%s · Syntra" },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
   icons: {
-    icon: "/logo.png",
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+    ],
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
+  },
+  manifest: "/manifest.json",
+  appleWebApp: { title: SITE_NAME, capable: true, statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false, email: false, address: false },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_GB",
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    description: SITE_DESCRIPTION,
+    images: [TWITTER_IMAGE],
   },
 };
 
@@ -59,9 +83,6 @@ export default function RootLayout({
       <html lang="en" suppressHydrationWarning>
         <head>
           <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-          <link rel="manifest" href="/manifest.json" />
-          <link rel="icon" href="/favicon.ico" />
-          <link rel="apple-touch-icon" href="/icon-192x192.png" />
         </head>
         <body
           className={`${sans.variable} ${mono.variable} bg-canvas font-sans text-content antialiased`}
