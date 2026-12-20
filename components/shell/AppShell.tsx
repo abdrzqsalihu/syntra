@@ -26,6 +26,7 @@ import { BrandTile } from "@/components/brand/DotMark";
 import { Avatar, Kbd, WorkspaceGlyph } from "@/components/ui/bits";
 import { Hint } from "@/components/ui/tooltip";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
+import { sweepTheme } from "@/lib/themeSweep";
 import { cn } from "@/lib/utils";
 
 import MessageAlerts from "./MessageAlerts";
@@ -33,6 +34,7 @@ import NotificationPopover from "./NotificationPopover";
 import { AccountMenu, ContextSwitcher, NewMeetingMenu, useDisplayName } from "./ShellParts";
 import { useShell } from "./ShellProvider";
 import { useTheme } from "./theme";
+import { useWorkspaceShift } from "./useWorkspaceShift";
 
 type NavItem = { href: string; label: string; icon: typeof LayoutGrid; match: (p: string) => boolean; badge?: ReactNode };
 
@@ -53,7 +55,12 @@ function useActivePill(box: React.RefObject<HTMLElement | null>, pill: React.Ref
       gsap.to(p, { autoAlpha: 0, duration: dur.xs });
       return;
     }
-    const to = { y: a.offsetTop, height: a.offsetHeight, autoAlpha: 1 };
+    // Measured against the list itself: offsetTop is relative to the nearest
+    // positioned ancestor, which for the workspace links is their own nav, so
+    // it would place the pill at the top of the list (over the section label).
+    const br = b.getBoundingClientRect();
+    const ar = a.getBoundingClientRect();
+    const to = { y: ar.top - br.top, height: ar.height, autoAlpha: 1 };
     if (!p.dataset.placed || prefersReducedMotion()) {
       p.dataset.placed = "1";
       gsap.set(p, to);
@@ -106,7 +113,7 @@ function SectionLabel({ children, collapsed }: { children: ReactNode; collapsed:
 function Sidebar() {
   const pathname = usePathname() ?? "";
   const router = useRouter();
-  const { workspace, workspaces, stats, openPalette, setWorkspaceId } = useShell();
+  const { workspace, workspaces, stats, openPalette, switchWorkspace } = useShell();
   const { user, name } = useDisplayName();
   const [collapsed, setCollapsed] = useState(false);
   const aside = useRef<HTMLElement>(null);
@@ -152,13 +159,12 @@ function Sidebar() {
         const w = workspaces[Number(e.key) - 1];
         if (!w) return;
         e.preventDefault();
-        setWorkspaceId(w.id);
-        router.push(`/workspaces/${w.id}`);
+        switchWorkspace(w.id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggle, workspaces, setWorkspaceId, router]);
+  }, [toggle, workspaces, switchWorkspace]);
 
   const count = (n: number, tone: "signal" | "live" = "signal") =>
     n > 0 ? (
@@ -239,7 +245,7 @@ function Sidebar() {
               <WorkspaceGlyph name={workspace?.name ?? name} size={collapsed ? 30 : 34} />
               {!collapsed && (
                 <>
-                  <span data-label className="min-w-0 flex-1">
+                  <span data-label key={workspace?.id ?? "personal"} className="ws-swap min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-bold">{workspace?.name ?? "Personal"}</span>
                     <span className="block truncate text-[11.5px] text-content-3">{workspace ? `${workspace.role[0].toUpperCase()}${workspace.role.slice(1)} · workspace` : "Your own meetings"}</span>
                   </span>
@@ -324,10 +330,7 @@ function Sidebar() {
               {workspaces.slice(0, 5).map((w, i) => (
                 <button
                   key={w.id}
-                  onClick={() => {
-                    setWorkspaceId(w.id);
-                    router.push(`/workspaces/${w.id}`);
-                  }}
+                  onClick={() => switchWorkspace(w.id)}
                   className={cn(
                     "flex h-9 w-full items-center gap-2.5 rounded-xl px-1.5 text-left text-[13px] font-semibold transition-colors hover:bg-content/[0.05]",
                     workspace?.id === w.id ? "bg-brand/[0.10] text-content" : "text-content-2"
@@ -401,7 +404,7 @@ function Sidebar() {
 /** Top strip inside the workspace: search, theme and notifications, right-aligned. */
 function TopBar() {
   const { openPalette, workspace } = useShell();
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
   const { user, name } = useDisplayName();
   const dark = theme !== "light";
 
@@ -431,12 +434,29 @@ function TopBar() {
       </button>
 
       <div className="ml-auto flex items-center gap-2">
+        {/* where you are: the workspace new meetings go to, and the way to change it */}
+        <ContextSwitcher
+          align="end"
+          trigger={
+            <button
+              className="hidden h-10 items-center gap-2 rounded-full py-1 pl-1.5 pr-3 text-[13px] ring-1 ring-inset ring-hairline transition-colors hover:ring-hairline-strong data-[state=open]:ring-hairline-strong lg:flex"
+              aria-label={`Working in ${workspace?.name ?? "Personal"}. Switch workspace`}
+            >
+              <span key={workspace?.id ?? "personal"} className="ws-swap flex items-center gap-2">
+                <WorkspaceGlyph name={workspace?.name ?? name} size={26} />
+                <span className="text-content-3">Working in</span>
+                <span className="max-w-[12rem] truncate font-semibold text-content">{workspace?.name ?? "Personal"}</span>
+              </span>
+              <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-content-3" />
+            </button>
+          }
+        />
         <button onClick={openPalette} className="grid h-10 w-10 place-items-center rounded-full bg-sheet text-content-2 ring-1 ring-inset ring-hairline md:hidden" aria-label="Search">
           <Search className="h-[18px] w-[18px]" strokeWidth={1.8} />
         </button>
         <Hint label={dark ? "Switch to light" : "Switch to dark"} side="bottom">
           <button
-            onClick={() => setTheme(dark ? "light" : "dark")}
+            onClick={(e) => sweepTheme(dark ? "light" : "dark", e.currentTarget)}
             className="grid h-10 w-10 place-items-center rounded-full bg-sheet text-content-2 ring-1 ring-inset ring-hairline transition-colors hover:text-content hover:ring-hairline-strong"
             aria-label="Toggle theme"
           >
@@ -506,6 +526,8 @@ function BottomTabs() {
  * page composed of its own panels on the right under a slim top strip.
  */
 export default function AppShell({ children }: { children: ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  useWorkspaceShift(main);
   return (
     <div className="flex min-h-dvh gap-3 bg-canvas lg:p-3">
       <a href="#main" className="sr-only z-50 rounded-full bg-content px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
@@ -514,7 +536,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main id="main" className="flex-1 px-4 pb-28 pt-2 sm:px-6 lg:px-2 lg:pb-4">
+        <main id="main" ref={main} className="relative flex-1 px-4 pb-28 pt-2 sm:px-6 lg:px-2 lg:pb-4">
           {children}
         </main>
       </div>

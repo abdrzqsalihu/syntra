@@ -136,7 +136,16 @@ export default function HomeView({
             {live.length ? `${live.length} live now` : todayCount ? `${todayCount} on today's schedule` : "Nothing scheduled today"}
           </>
         }
-        title={`${greeting(now.getHours())}${firstName ? `, ${firstName}` : ""}`}
+        title={
+          // the site's weight contrast: the greeting light, you heavy
+          firstName ? (
+            <>
+              <span className="font-light text-content-2">{greeting(now.getHours())},</span> {firstName}
+            </>
+          ) : (
+            greeting(now.getHours())
+          )
+        }
         subtitle="Here's what's happening across your meetings and workspaces."
         actions={
           <>
@@ -255,7 +264,7 @@ export default function HomeView({
             <PanelHeader
               icon={<Clapperboard />}
               title="Recent recordings"
-              subtitle={recordings.length ? `${recordings.length} latest takes` : "Nothing recorded yet"}
+              subtitle={recordings.length ? (recordings.length === 1 ? "Your latest recording" : `${recordings.length} latest recordings`) : "Nothing recorded yet"}
               actions={
                 <Link href="/recordings" className="text-[12px] font-semibold text-content-3 hover:text-content">
                   View all

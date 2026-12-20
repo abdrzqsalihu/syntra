@@ -1,6 +1,5 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, LayoutGroup, motion, useMotionTemplate, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Wordmark } from "@/components/brand/DotMark";
 import { cn } from "@/lib/utils";
 
+import MenuMark from "./MenuMark";
 import { EASE, NAV_OFFSET, SPRING_NAV, scrollToId } from "./motion";
 import ThemeToggle from "./ThemeToggle";
 
@@ -184,10 +184,9 @@ export default function SiteHeaderBar({ signedIn }: { signedIn: boolean }) {
               aria-expanded={open}
               aria-controls="site-menu"
               aria-label={open ? "Close menu" : "Open menu"}
-              className="relative grid h-10 w-10 place-items-center rounded-[9px] text-content transition-[background-color,transform] hover:bg-[rgb(var(--mk-line)/0.06)] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 lg:hidden"
+              className="group/menu relative grid h-10 w-10 place-items-center rounded-[9px] text-content transition-[background-color,transform] hover:bg-[rgb(var(--mk-line)/0.06)] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 lg:hidden"
             >
-              <Menu className={cn("absolute h-5 w-5 transition-[opacity,transform] duration-300 ease-enter", open ? "rotate-90 scale-50 opacity-0" : "opacity-100")} />
-              <X className={cn("absolute h-5 w-5 transition-[opacity,transform] duration-300 ease-enter", open ? "opacity-100" : "-rotate-90 scale-50 opacity-0")} />
+              <MenuMark open={open} />
             </button>
           </div>
         </motion.div>

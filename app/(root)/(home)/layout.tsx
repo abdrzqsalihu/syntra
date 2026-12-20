@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { default: "Syntra", template: "%s · Syntra" },
-  description: "Meet, record, and keep what every meeting decided, in one place.",
+  description: "Video meetings for teams, with notes and tasks built in.",
 };
 
 // Product pages are all server actions; the Stream client is only created in

@@ -45,7 +45,13 @@ export default function ActivityChart({ meetings, now }: { meetings: MyMeeting[]
 
   useLayoutEffect(() => {
     if (!svg.current || prefersReducedMotion()) return;
-    gsap.fromTo(svg.current.querySelectorAll("[data-bar]"), { scaleY: 0 }, { scaleY: 1, transformOrigin: "50% 100%", duration: dur.lg, ease: ease.enter, stagger: 0.025 });
+    const bars = svg.current.querySelectorAll("[data-bar]");
+    // clearProps: an interrupted tween (Strict Mode runs this twice) must not leave a stray transform that lifts the bars out of the chart
+    const tw = gsap.fromTo(bars, { scaleY: 0 }, { scaleY: 1, transformOrigin: "50% 100%", duration: dur.lg, ease: ease.enter, stagger: 0.025, clearProps: "transform" });
+    return () => {
+      tw.kill();
+      gsap.set(bars, { clearProps: "transform" });
+    };
   }, [range]);
 
   const h = hover !== null ? days[hover] : null;

@@ -773,6 +773,39 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   from { opacity: 0; transform: translate3d(0, 8px, 0); }
   to { opacity: 1; transform: none; }
 }
+/* Dashboard: changing workspace (components/shell/useWorkspaceShift.ts). The
+   page is revealed from the left behind a soft edge; a faint violet band
+   rides the edge across. */
+@property --ws {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 105%;
+}
+.ws-shifting {
+  -webkit-mask-image: linear-gradient(90deg, #000 var(--ws), transparent calc(var(--ws) + 20%));
+  mask-image: linear-gradient(90deg, #000 var(--ws), transparent calc(var(--ws) + 20%));
+}
+.ws-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ws);
+  width: 20%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(var(--sy-brand) / 0.12), transparent);
+}
+/* A workspace name changing in place (sidebar card, top bar). */
+.ws-swap {
+  animation: ws-swap 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes ws-swap {
+  from { opacity: 0; transform: translate3d(-6px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-swap { animation: none; }
+}
+
 /* The join screens (components/meeting/JoinScreen.tsx) use the same rise, line by line. */
 .join-in {
   animation: auth-step 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;

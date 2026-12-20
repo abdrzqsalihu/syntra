@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { createMeeting } from "@/actions/meeting.actions";
 import { listMyWorkspaces } from "@/actions/workspace.actions";
@@ -22,6 +22,13 @@ type Shell = {
   workspaceId: string | null;
   workspace: ShellWorkspace | null;
   setWorkspaceId: (id: string | null) => void;
+  /**
+   * Switch where you're working, and go somewhere consistent with it: a team
+   * opens its workspace page; Personal leaves a team's pages for the
+   * dashboard (anywhere else, you stay put). Use this for every switcher --
+   * setting the context alone on a team's page would be undone by that page.
+   */
+  switchWorkspace: (id: string | null) => void;
   refreshWorkspaces: () => Promise<void>;
   startNow: (workspaceId?: string | null) => Promise<void>;
   starting: boolean;
@@ -50,6 +57,7 @@ export default function ShellProvider({
   children: ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname() ?? "";
   const { toast } = useToast();
   const [workspaces, setWorkspaces] = useState(initialWorkspaces);
   const [workspaceId, setWorkspaceIdState] = useState<string | null>(null);
@@ -58,7 +66,10 @@ export default function ShellProvider({
   const [joinOpen, setJoinOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  // Restore where you were last working -- unless a team's page is open: its
+  // own SyncWorkspaceContext decides (and, being a child, has already run).
   useEffect(() => {
+    if (window.location.pathname.startsWith("/workspaces/")) return;
     try {
       const saved = localStorage.getItem(CONTEXT_KEY);
       if (saved && initialWorkspaces.some((w) => w.id === saved)) setWorkspaceIdState(saved);
@@ -72,6 +83,17 @@ export default function ShellProvider({
       else localStorage.removeItem(CONTEXT_KEY);
     } catch {}
   }, []);
+
+  const switchWorkspace = useCallback(
+    (id: string | null) => {
+      setWorkspaceId(id);
+      const inTeamPages = pathname.startsWith("/workspaces/");
+      if (id) {
+        if (!pathname.startsWith(`/workspaces/${id}`)) router.push(`/workspaces/${id}`);
+      } else if (inTeamPages) router.push("/dashboard");
+    },
+    [pathname, router, setWorkspaceId]
+  );
 
   const refreshWorkspaces = useCallback(async () => {
     const res = await listMyWorkspaces();
@@ -119,6 +141,7 @@ export default function ShellProvider({
       workspaceId,
       workspace: workspaces.find((w) => w.id === workspaceId) ?? null,
       setWorkspaceId,
+      switchWorkspace,
       refreshWorkspaces,
       startNow,
       starting,
@@ -126,7 +149,7 @@ export default function ShellProvider({
       openJoin: () => setJoinOpen(true),
       openPalette: () => setPaletteOpen(true),
     }),
-    [workspaces, stats, workspaceId, setWorkspaceId, refreshWorkspaces, startNow, starting]
+    [workspaces, stats, workspaceId, setWorkspaceId, switchWorkspace, refreshWorkspaces, startNow, starting]
   );
 
   return (
@@ -139,11 +162,20 @@ export default function ShellProvider({
   );
 }
 
-/** Drop into a workspace page so the shell's context follows the URL. */
+/**
+ * Drop into a workspace page so the shell's context follows the URL --
+ * when you arrive on it (or it changes to another workspace's page). It does
+ * not watch the context itself: if it did, choosing Personal while still on
+ * this page would be undone the instant it happened, before the navigation
+ * away could land.
+ */
 export function SyncWorkspaceContext({ id }: { id: string }) {
-  const { workspaceId, setWorkspaceId, workspaces } = useShell();
+  const { setWorkspaceId, workspaces } = useShell();
+  const synced = useRef<string | null>(null);
   useEffect(() => {
-    if (workspaceId !== id && workspaces.some((w) => w.id === id)) setWorkspaceId(id);
-  }, [id, workspaceId, setWorkspaceId, workspaces]);
+    if (synced.current === id || !workspaces.some((w) => w.id === id)) return;
+    synced.current = id;
+    setWorkspaceId(id);
+  }, [id, setWorkspaceId, workspaces]);
   return null;
 }

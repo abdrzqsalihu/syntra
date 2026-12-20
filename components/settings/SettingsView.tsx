@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { pulse, useEntrance } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { sweepTheme } from "@/lib/themeSweep";
 
 /** A miniature Syntra window in each theme's colours, so you choose by looking. */
 function Swatch({ choice, active, onPick }: { choice: ThemeChoice; active: boolean; onPick: (el: HTMLButtonElement) => void }) {
@@ -97,7 +98,7 @@ function useProfileAppearance(theme: ThemeChoice) {
 export default function SettingsView({ initialEmails }: { initialEmails: boolean }) {
   const { toast } = useToast();
   const { signOut } = useClerk();
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
   const [emails, setEmails] = useState(initialEmails);
   const scope = useEntrance<HTMLDivElement>([]);
   const vars = useProfileAppearance(theme);
@@ -128,7 +129,7 @@ export default function SettingsView({ initialEmails }: { initialEmails: boolean
                   choice={c}
                   active={theme === c}
                   onPick={(el) => {
-                    setTheme(c);
+                    sweepTheme(c, el);
                     pulse(el);
                   }}
                 />
