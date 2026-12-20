@@ -94,7 +94,7 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
         {!created ? (
           <form onSubmit={submit} className="flex min-h-full flex-col">
             <div className="px-6 pb-2 pt-6">
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand text-brand-on">
+              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand text-white">
                 <CalendarDays className="h-5 w-5" strokeWidth={1.9} />
               </span>
               <SheetTitle className="mt-4">Schedule a meeting</SheetTitle>
@@ -119,14 +119,14 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
                         onClick={() => setDate(toDateInput(d))}
                         className={cn(
                           "flex w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-2xl py-2.5 transition-colors",
-                          sel ? "bg-brand text-brand-on " : "bg-sunken text-content ring-1 ring-inset ring-hairline hover:ring-hairline-strong"
+                          sel ? "bg-brand/[0.18] text-content ring-1 ring-inset ring-brand/40" : "bg-sunken text-content ring-1 ring-inset ring-hairline hover:ring-hairline-strong"
                         )}
                       >
-                        <span className={cn("text-[11px] font-semibold", sel ? "text-brand-on/70" : "text-content-3")}>
+                        <span className={cn("text-[11px] font-semibold", sel ? "text-content-2" : "text-content-3")}>
                           {isSameDay(d, new Date()) ? "Today" : d.toLocaleDateString(undefined, { weekday: "short" })}
                         </span>
                         <span className="text-[17px] font-bold">{d.getDate()}</span>
-                        <span className={cn("text-[10.5px]", sel ? "text-brand-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { month: "short" })}</span>
+                        <span className={cn("text-[10.5px]", sel ? "text-content-2" : "text-content-3")}>{d.toLocaleDateString(undefined, { month: "short" })}</span>
                       </button>
                     );
                   })}

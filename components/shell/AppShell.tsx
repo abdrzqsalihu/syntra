@@ -162,7 +162,7 @@ function Sidebar() {
 
   const count = (n: number, tone: "signal" | "live" = "signal") =>
     n > 0 ? (
-      <span data-label className={cn("grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", tone === "live" ? "bg-danger text-white" : "bg-brand text-brand-on")}>
+      <span data-label className={cn("grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", tone === "live" ? "bg-danger text-white" : "bg-brand/20 text-content ring-1 ring-inset ring-brand/30")}>
         {tone === "live" ? "Live" : n}
       </span>
     ) : undefined;
@@ -363,7 +363,7 @@ function Sidebar() {
                 <button className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-semibold text-content-2 transition-colors hover:bg-content/[0.05] hover:text-content data-[state=open]:text-content">
                   <Bell className="h-[18px] w-[18px] text-content-3" strokeWidth={1.8} />
                   <span className="flex-1 text-left">Notifications</span>
-                  {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[10.5px] font-bold text-brand-on">{unread > 99 ? "99+" : unread}</span>}
+                  {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold bg-brand/20 text-content ring-1 ring-inset ring-brand/30">{unread > 99 ? "99+" : unread}</span>}
                 </button>
               )
             }

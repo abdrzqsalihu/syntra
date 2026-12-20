@@ -162,11 +162,11 @@ export default function MeetingsLedger({
               }}
               className={cn(
                 "flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold capitalize transition-colors",
-                view === v && !day ? "bg-brand text-brand-on" : "text-content-2 hover:text-content"
+                view === v && !day ? "bg-brand/[0.18] text-content ring-1 ring-inset ring-brand/40" : "text-content-2 hover:text-content"
               )}
             >
               {v}
-              <span className={cn("rounded-full px-1.5 text-[11px]", view === v && !day ? "bg-brand-on/15" : "bg-tile text-content-3")}>{counts[v]}</span>
+              <span className={cn("rounded-full px-1.5 text-[11px]", view === v && !day ? "bg-brand/25" : "bg-tile text-content-3")}>{counts[v]}</span>
             </button>
           ))}
         </div>
@@ -395,13 +395,13 @@ function MonthCalendar({ meetings, now, selected, onSelect }: { meetings: MyMeet
                 onClick={() => onSelect(sel ? null : d)}
                 className={cn(
                   "relative flex aspect-square flex-col items-center justify-center rounded-full text-[12.5px] font-semibold transition-colors",
-                  sel ? "bg-brand text-brand-on" : today ? "text-content ring-1 ring-inset ring-brand" : inMonth ? "text-content-2 hover:bg-content/[0.06]" : "text-content-3/50 hover:bg-content/[0.04]"
+                  sel ? "bg-brand/[0.18] text-content ring-1 ring-inset ring-brand/40" : today ? "text-content ring-1 ring-inset ring-brand" : inMonth ? "text-content-2 hover:bg-content/[0.06]" : "text-content-3/50 hover:bg-content/[0.04]"
                 )}
                 aria-label={`${d.toDateString()}${mark ? `, ${mark.n} meetings` : ""}`}
                 aria-pressed={!!sel}
               >
                 {d.getDate()}
-                {mark && <span className={cn("absolute bottom-1.5 h-1 w-1 rounded-full", sel ? "bg-brand-on" : mark.live ? "bg-danger" : "bg-brand")} />}
+                {mark && <span className={cn("absolute bottom-1.5 h-1 w-1 rounded-full", mark.live ? "bg-danger" : "bg-brand")} />}
               </button>
             );
           })}

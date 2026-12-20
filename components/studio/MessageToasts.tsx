@@ -101,7 +101,7 @@ export default function MessageToasts({ meetingTitle, onOpenChat }: { meetingTit
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[12px] text-content-3">
                 <span className="truncate font-bold text-content">{c.name}</span>
-                {c.count > 1 && <span className="shrink-0 rounded-full bg-brand px-1.5 text-[10.5px] font-bold text-brand-on">{c.count}</span>}
+                {c.count > 1 && <span className="shrink-0 rounded-full px-1.5 text-[10.5px] font-bold bg-brand/20 text-content ring-1 ring-inset ring-brand/30">{c.count}</span>}
               </p>
               <p className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug text-content-2">{c.preview}</p>
               <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-content-3">

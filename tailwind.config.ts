@@ -23,6 +23,7 @@ const config = {
         // No serif in the product: any leftover font-serif renders in the UI face.
         serif: ["var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SF Mono", "Consolas", "monospace"],
+        // Marketing site only: a light text serif for body copy and one italic phrase per headline.
         display: ["var(--font-display)", "Georgia", "serif"],
         headline: ["var(--font-headline)", "var(--font-serif)", "Georgia", "serif"],
       },

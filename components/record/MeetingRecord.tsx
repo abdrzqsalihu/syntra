@@ -348,12 +348,12 @@ export default function MeetingRecord({
                   onClick={() => switchTab(t.id)}
                   className={cn(
                     "flex h-11 items-center justify-center gap-2 rounded-[14px] text-[13.5px] font-bold transition-colors",
-                    tab === t.id ? "bg-brand text-brand-on " : "text-content-2 hover:bg-content/[0.04] hover:text-content"
+                    tab === t.id ? "bg-brand/[0.18] text-content ring-1 ring-inset ring-brand/40" : "text-content-2 hover:bg-content/[0.04] hover:text-content"
                   )}
                 >
                   <t.icon className="h-4 w-4" strokeWidth={1.9} />
                   {t.label}
-                  {t.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", tab === t.id ? "bg-brand-on/15" : "bg-tile text-content-3")}>{t.count}</span>}
+                  {t.count > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", tab === t.id ? "bg-brand/25" : "bg-tile text-content-3")}>{t.count}</span>}
                 </button>
               ))}
             </div>

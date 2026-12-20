@@ -15,8 +15,10 @@
      - brand (Soft Violet) is the identity AND every selected/active state:
        the logo, the active nav item (a tint), selected dates and tabs,
        switches/checkboxes, badges and counts, status rails, chart data and
-       tonal washes. Solid fills pair with dark ink (on-brand); tints use
-       brand at low opacity with neutral text.
+       tonal washes. Anything that carries text (tabs, dates, counts, tags)
+       is a tint -- brand at low opacity, a brand ring, neutral ink -- so no
+       label ever sits on a solid violet. Solid fills carry only graphics
+       (marks, checks, thumbs), which are white (on-brand).
      - signal (#7658D6, a deeper sibling of Soft Violet) is only for primary actions -- New meeting,
        Start meeting, Join, Send -- plus focus rings and the speaking ring.
      - Two colours, related by opacity rather than by extra shades. mint
@@ -42,7 +44,7 @@
   --sy-content-2: 170 166 179;
   --sy-content-3: 142 137 152;
   --sy-brand: 143 124 206;
-  --sy-on-brand: 26 22 36;
+  --sy-on-brand: 255 255 255;
   --sy-signal: 118 88 214;
   --sy-signal-soft: 42 32 74;
   --sy-on-signal: 245 243 248;
@@ -74,7 +76,7 @@
   --sy-content-2: 119 115 129;
   --sy-content-3: 138 134 150;
   --sy-brand: 143 124 206;
-  --sy-on-brand: 26 22 36;
+  --sy-on-brand: 255 255 255;
   --sy-signal: 118 88 214;
   --sy-signal-soft: 217 210 242;
   --sy-on-signal: 255 255 255;
@@ -103,7 +105,7 @@
     --sy-content-2: 119 115 129;
     --sy-content-3: 138 134 150;
     --sy-brand: 143 124 206;
-    --sy-on-brand: 26 22 36;
+    --sy-on-brand: 255 255 255;
     --sy-signal: 118 88 214;
     --sy-signal-soft: 217 210 242;
     --sy-on-signal: 255 255 255;
@@ -135,7 +137,7 @@
   --sy-content-2: 170 166 179;
   --sy-content-3: 142 137 152;
   --sy-brand: 143 124 206;
-  --sy-on-brand: 26 22 36;
+  --sy-on-brand: 255 255 255;
   --sy-signal: 118 88 214;
   --sy-signal-soft: 42 32 74;
   --sy-on-signal: 245 243 248;
@@ -233,6 +235,344 @@
   stroke-width: 0;
 }
 
+/* ================= Marketing site (.mk) =================
+   The page is a white, lightly grained sheet holding an inset rounded
+   frame; the frame holds a softer panel whose top is a lavender-dusk sky
+   (the hero) and whose body carries the product cards. Product windows sit
+   on a "wallpaper" scene. Dark is the same composition at night, not an
+   inversion. Space-separated RGB where alpha is needed. */
+.mk {
+  --mk-page: 14 14 18;
+  --mk-frame: 19 18 24;
+  --mk-panel: 23 22 29;
+  --mk-card: 27 26 34;
+  --mk-line: 255 255 255;
+  --mk-sky:
+    radial-gradient(80% 42% at 50% 74%, rgb(143 124 206 / 0.18) 0%, rgb(143 124 206 / 0) 72%),
+    linear-gradient(180deg, #2c2549 0%, #221d37 34%, #1b1926 64%, rgb(23 22 29) 92%);
+  --mk-wall:
+    radial-gradient(70% 60% at 78% 18%, rgb(217 210 242 / 0.18) 0%, transparent 60%),
+    linear-gradient(160deg, #2f2752 0%, #3a2f66 38%, #272137 78%, #1d1a26 100%);
+  --mk-frame-1: linear-gradient(180deg, rgb(143 124 206 / 0.55), rgb(185 176 232 / 0.18));
+  --mk-frame-2: linear-gradient(180deg, rgb(185 176 232 / 0.45), rgb(118 88 214 / 0.25));
+  --mk-frame-3: linear-gradient(180deg, rgb(118 88 214 / 0.45), rgb(143 124 206 / 0.18));
+  --mk-grain-alpha: 0.05;
+  background-color: rgb(var(--mk-page));
+}
+:root[data-theme="light"] .mk {
+  --mk-page: 255 255 255;
+  --mk-frame: 249 248 252;
+  --mk-panel: 240 238 246;
+  --mk-card: 255 255 255;
+  --mk-line: 37 34 45;
+  --mk-sky:
+    radial-gradient(80% 42% at 50% 74%, rgb(255 238 226 / 0.55) 0%, rgb(255 238 226 / 0) 72%),
+    linear-gradient(180deg, #b3a6e3 0%, #cec6ef 34%, #e4dff4 64%, rgb(240 238 246) 92%);
+  --mk-wall:
+    radial-gradient(70% 60% at 78% 18%, rgb(255 244 236 / 0.75) 0%, transparent 60%),
+    linear-gradient(160deg, #a596df 0%, #c3b8ee 42%, #e6def4 78%, #f5e9e4 100%);
+  --mk-frame-1: linear-gradient(180deg, #c9bff0, #e9e5f8);
+  --mk-frame-2: linear-gradient(180deg, #d9d2f2, #b9b0e8);
+  --mk-frame-3: linear-gradient(180deg, #c2b5ef, #ebe6f8);
+  --mk-grain-alpha: 0.035;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .mk {
+    --mk-page: 255 255 255;
+    --mk-frame: 249 248 252;
+    --mk-panel: 240 238 246;
+    --mk-card: 255 255 255;
+    --mk-line: 37 34 45;
+    --mk-sky:
+      radial-gradient(80% 42% at 50% 74%, rgb(255 238 226 / 0.55) 0%, rgb(255 238 226 / 0) 72%),
+      linear-gradient(180deg, #b3a6e3 0%, #cec6ef 34%, #e4dff4 64%, rgb(240 238 246) 92%);
+    --mk-wall:
+      radial-gradient(70% 60% at 78% 18%, rgb(255 244 236 / 0.75) 0%, transparent 60%),
+      linear-gradient(160deg, #a596df 0%, #c3b8ee 42%, #e6def4 78%, #f5e9e4 100%);
+    --mk-frame-1: linear-gradient(180deg, #c9bff0, #e9e5f8);
+    --mk-frame-2: linear-gradient(180deg, #d9d2f2, #b9b0e8);
+    --mk-frame-3: linear-gradient(180deg, #c2b5ef, #ebe6f8);
+    --mk-grain-alpha: 0.035;
+  }
+}
+/* Film grain over the large grounds -- texture, not decoration. */
+.mk-grain {
+  position: relative;
+  isolation: isolate;
+}
+.mk-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--mk-grain-alpha);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+.mk-sky {
+  background-image: var(--mk-sky);
+}
+.mk-wall {
+  background-image: var(--mk-wall);
+}
+/* The sky's layers (after cap.so's hero): light shafts, drifting mist, a sun
+   (a moon at night), a vignette on the top corners and a ground that meets the
+   panel cleanly. All of it is still for reduced motion. */
+.mk {
+  --mk-sun: radial-gradient(closest-side, rgb(217 210 242 / 0.28) 0%, rgb(143 124 206 / 0.12) 40%, transparent 100%);
+  --mk-mist-a: rgb(217 210 242 / 0.07);
+  --mk-ray: rgb(217 210 242 / 0.05);
+  --mk-vignette: rgb(0 0 0 / 0.38);
+  --mk-shadow: 0 0 0 / 0.55;
+}
+:root[data-theme="light"] .mk {
+  --mk-sun: radial-gradient(closest-side, rgb(255 248 238 / 0.95) 0%, rgb(255 230 214 / 0.5) 35%, transparent 100%);
+  --mk-mist-a: rgb(255 255 255 / 0.3);
+  --mk-ray: rgb(255 255 255 / 0.28);
+  --mk-vignette: rgb(76 58 150 / 0.14);
+  --mk-shadow: 40 26 110 / 0.28;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .mk {
+    --mk-sun: radial-gradient(closest-side, rgb(255 248 238 / 0.95) 0%, rgb(255 230 214 / 0.5) 35%, transparent 100%);
+    --mk-mist-a: rgb(255 255 255 / 0.3);
+    --mk-ray: rgb(255 255 255 / 0.28);
+    --mk-vignette: rgb(76 58 150 / 0.14);
+    --mk-shadow: 40 26 110 / 0.28;
+  }
+}
+.mk-sun {
+  background: var(--mk-sun);
+  animation: mk-breathe 9s ease-in-out infinite alternate;
+}
+.mk-rays {
+  background: repeating-conic-gradient(from 200deg at 92% -12%, transparent 0deg 5deg, var(--mk-ray) 6deg 7deg, transparent 8deg 13deg);
+  -webkit-mask-image: radial-gradient(80% 90% at 88% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(80% 90% at 88% 0%, #000 0%, transparent 70%);
+  animation: mk-sway 18s ease-in-out infinite alternate;
+}
+.mk-mist {
+  background:
+    radial-gradient(66.7% 15% at 41.7% 35%, var(--mk-mist-a) 0%, transparent 100%),
+    radial-gradient(66.7% 15% at 62.5% 56%, var(--mk-mist-a) 0%, transparent 100%);
+  animation: mk-mist 44s ease-in-out infinite alternate;
+}
+.mk-vignette {
+  background: radial-gradient(75% 75% at 50% 50%, transparent 50%, var(--mk-vignette) 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 75%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 75%);
+}
+.mk-ground {
+  background: linear-gradient(180deg, rgb(var(--mk-panel) / 0) 0%, rgb(var(--mk-panel)) 100%);
+}
+@keyframes mk-breathe { from { opacity: 0.8; } to { opacity: 1; } }
+@keyframes mk-sway { from { transform: translate3d(-12px, 0, 0) rotate(-0.6deg); } to { transform: translate3d(12px, 0, 0) rotate(0.6deg); } }
+@keyframes mk-mist { from { transform: translate3d(-20px, 0, 0); } to { transform: translate3d(20px, 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .mk-sun, .mk-rays, .mk-mist { animation: none; }
+}
+/* Marketing type: two faces, one job each. Manrope carries every word a
+   visitor reads, and hierarchy comes from size, weight and tone (a light,
+   muted lead against a heavier ink line) rather than from a second face.
+   JetBrains Mono appears only where the product itself would print data:
+   step numbers, links, times. No caps-and-tracking eyebrows.
+   Size is for headlines only. Supporting copy is ordinary text -- 14px on
+   phones, 16px from tablets up -- and metadata sits below that. Phones get
+   their own heading scale rather than a shrunken desktop. */
+@layer components {
+  .mk-h2 {
+    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.6rem);
+    font-weight: 500;
+    line-height: 1.14;
+    letter-spacing: -0.034em;
+    text-wrap: balance;
+  }
+  .mk-h3 {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.022em;
+  }
+  .mk-lead {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: -0.006em;
+    color: rgb(var(--sy-content-2));
+    text-wrap: pretty;
+  }
+  @media (min-width: 640px) {
+    .mk-h3 { font-size: 18px; }
+    .mk-lead { font-size: 16px; }
+  }
+  .mk-body {
+    font-size: 14px;
+    line-height: 1.55;
+    letter-spacing: -0.006em;
+    color: rgb(var(--sy-content-2));
+    text-wrap: pretty;
+  }
+  .mk-label {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    color: rgb(var(--sy-content-3));
+  }
+  .mk-meta {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+}
+
+/* Native smooth scrolling for in-page links on the marketing site only;
+   sections carry scroll-margin so they land below the floating navigation. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.mk) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Product state changes inside marketing screens: a new note, a swapped tab, a
+   tile taking the stage. Short and soft, so they read as the product updating,
+   not as the page performing. */
+.mk-arrive {
+  animation: mk-arrive 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes mk-arrive {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+/* A row that has just been created glows once, then settles. */
+.mk-flash {
+  animation: mk-flash 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes mk-flash {
+  0% { background-color: rgb(143 124 206 / 0.22); }
+  100% { background-color: rgb(143 124 206 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk-arrive, .mk-flash { animation: none; }
+}
+
+/* Product frames sit in the page, not above it: a hairline edge and the
+   window's own tone separate them. No drop shadow. */
+.mk-window {
+  box-shadow: 0 0 0 1px rgb(var(--mk-line) / 0.1);
+}
+
+/* The site's pointer (components/marketing/Cursor.tsx). Periwinkle at rest
+   and Lavender Mist when it frames something, at night; Soft Violet and
+   Refined Violet by day. The native cursor is hidden only while the custom
+   one is live, and fields keep their native caret. */
+html.mk-cursor,
+html.mk-cursor * {
+  cursor: none !important;
+}
+html.mk-cursor :is(input, textarea, [contenteditable="true"], [contenteditable=""]) {
+  cursor: text !important;
+}
+.mk-cursor-layer {
+  --cur: #b9b0e8;
+  --cur-on: #d9d2f2;
+}
+:root[data-theme="light"] .mk-cursor-layer {
+  --cur: #8f7cce;
+  --cur-on: #7658d6;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .mk-cursor-layer {
+    --cur: #8f7cce;
+    --cur-on: #7658d6;
+  }
+}
+.mk-cursor-ink {
+  border-color: color-mix(in oklab, var(--cur-on) calc(var(--lock, 0) * 100%), var(--cur));
+}
+.mk-cursor-dot {
+  background: var(--cur);
+}
+/* The label is a tile name label from the room: dark glass, white type. */
+.mk-cursor-label {
+  background: rgb(18 17 24 / 0.86);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.mk-cursor-label[data-action="true"] {
+  background: #7658d6;
+  box-shadow: none;
+}
+
+/* Touch has no pointer to dress up; a tap answers with the same four
+   framing marks opening out from the finger, once. */
+.mk-tap {
+  position: fixed;
+  z-index: 2147483000;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.mk-tap i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: solid #8f7cce;
+  border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 2px;
+  animation: mk-tap 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes mk-tap {
+  from { opacity: 0.9; translate: 0 0; }
+  to { opacity: 0; translate: var(--tx) var(--ty); }
+}
+
+/* Primary action: Refined Violet with a lit top edge (inset highlight, not a drop shadow). */
+.mk-btn-primary {
+  background: linear-gradient(180deg, #8a70e0 0%, #7658d6 55%, #6b4dcc 100%);
+  box-shadow: inset 0 0 0 1px rgb(84 58 176 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.12);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.12);
+}
+.mk-btn-primary:hover {
+  filter: brightness(1.05);
+}
+
+/* Theme switching on the site. Elsewhere in the app: one quiet cross-fade.
+   On the marketing page (data-vt="sweep"): the new theme spreads from the
+   hero's sun with a feathered edge, across and down the page. */
+@property --vt-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+html[data-vt="sweep"]::view-transition-old(root),
+html[data-vt="sweep"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-vt="sweep"]::view-transition-new(root) {
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 100%) var(--vt-y, 0%), #000 var(--vt-r), transparent calc(var(--vt-r) + 14vmax));
+  mask-image: radial-gradient(circle at var(--vt-x, 100%) var(--vt-y, 0%), #000 var(--vt-r), transparent calc(var(--vt-r) + 14vmax));
+  animation: mk-sweep 1.05s cubic-bezier(0.62, 0, 0.3, 1) both;
+}
+@keyframes mk-sweep {
+  from { --vt-r: -14vmax; }
+  to { --vt-r: 175vmax; }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
 /* SplitText line masks keep descenders from being clipped. */
 .split-line {
   padding-bottom: 0.08em;
@@ -303,7 +643,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     --live: 255 84 84; /* recording indicator */
   }
 
-  /* Smooth scrolling runs on the marketing site only (components/SmoothScroll.tsx). */
+  /* Scrolling is native everywhere; the marketing site's scroll story is driven by real scroll position. */
 
   body {
     font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;

@@ -136,7 +136,7 @@ export function Pill({
 
 // Avatar fills: deep, saturated tones that sit well on dark and light.
 const avatarTones = [
-  "bg-brand text-brand-on",
+  "bg-brand text-white",
   "bg-[#5E7F4E] text-white",
   "bg-[#A97A2E] text-white",
   "bg-[#B65A45] text-white",

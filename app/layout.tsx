@@ -26,7 +26,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: { default: "Syntra", template: "%s · Syntra" },
-  description: "Meet, record, and keep what every meeting decided, in one place.",
+  description: "Video meetings for teams, with notes and tasks built in.",
   icons: {
     icon: "/logo.png",
   },

@@ -48,7 +48,7 @@ export function DotMark({
 export function BrandTile({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <span
-      className={cn("grid shrink-0 place-items-center rounded-[30%] bg-brand text-brand-on", className)}
+      className={cn("grid shrink-0 place-items-center rounded-[30%] bg-brand text-white", className)}
       style={{ width: size, height: size }}
     >
       <DotMark size={Math.round(size * 0.62)} />

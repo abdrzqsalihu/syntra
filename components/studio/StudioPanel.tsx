@@ -124,7 +124,7 @@ function Chat() {
                     <p
                       className={cn(
                         "inline-block whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-left text-[13px] leading-relaxed",
-                        mine ? "rounded-tr-md bg-brand text-brand-on" : "rounded-tl-md bg-sunken text-content ring-1 ring-inset ring-hairline"
+                        mine ? "rounded-tr-md bg-brand/[0.16] text-content ring-1 ring-inset ring-brand/30" : "rounded-tl-md bg-sunken text-content ring-1 ring-inset ring-hairline"
                       )}
                     >
                       {m.body}
@@ -305,7 +305,7 @@ export default function StudioPanel({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 p-3">
         <div ref={bar} role="tablist" className="relative flex flex-1 gap-1 rounded-full bg-sunken p-1 ring-1 ring-inset ring-hairline">
-          <span ref={pill} className="pointer-events-none absolute left-0 top-1 h-9 rounded-full bg-brand" aria-hidden />
+          <span ref={pill} className="pointer-events-none absolute left-0 top-1 h-9 rounded-full bg-brand/[0.18] ring-1 ring-inset ring-brand/40" aria-hidden />
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -313,11 +313,11 @@ export default function StudioPanel({
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => onTab(t.id)}
-              className={cn("relative z-10 flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-bold transition-colors duration-300", tab === t.id ? "text-brand-on" : "text-content-2 hover:text-content")}
+              className={cn("relative z-10 flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-bold transition-colors duration-300", tab === t.id ? "text-content" : "text-content-2 hover:text-content")}
             >
               {t.label}
               {!!t.badge && tab !== t.id && (
-                <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand-on px-1 text-[10px] font-bold text-brand">{t.badge > 9 ? "9+" : t.badge}</span>
+                <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand/25 px-1 text-[10px] font-bold text-content">{t.badge > 9 ? "9+" : t.badge}</span>
               )}
             </button>
           ))}

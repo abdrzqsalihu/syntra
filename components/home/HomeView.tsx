@@ -506,12 +506,12 @@ function Today({ meetings, now }: { meetings: MyMeeting[]; now: Date }) {
               onClick={() => setDay(d)}
               className={cn(
                 "flex flex-col items-center gap-1 rounded-2xl py-2 transition-colors",
-                sel ? "bg-brand text-brand-on" : isSameDay(d, now) ? "bg-tile text-content" : "text-content-2 hover:bg-content/[0.05]"
+                sel ? "bg-brand/[0.18] text-content ring-1 ring-inset ring-brand/40" : isSameDay(d, now) ? "bg-tile text-content" : "text-content-2 hover:bg-content/[0.05]"
               )}
             >
-              <span className={cn("text-[10.5px] font-semibold", sel ? "text-brand-on/70" : "text-content-3")}>{d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+              <span className={cn("text-[10.5px] font-semibold", sel ? "text-content-2" : "text-content-3")}>{d.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
               <span className="text-[14px] font-bold">{d.getDate()}</span>
-              <span className={cn("h-1 w-1 rounded-full", has ? (sel ? "bg-brand-on" : "bg-brand") : "bg-transparent")} />
+              <span className={cn("h-1 w-1 rounded-full", has ? "bg-brand" : "bg-transparent")} />
             </button>
           );
         })}

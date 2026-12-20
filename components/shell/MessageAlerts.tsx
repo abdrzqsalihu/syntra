@@ -134,7 +134,7 @@ export default function MessageAlerts() {
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[12.5px]">
                 <span className="truncate font-bold text-content">{a.senderName}</span>
-                {a.count > 1 && <span className="shrink-0 rounded-full bg-brand px-1.5 text-[10.5px] font-bold text-brand-on">{a.count} new</span>}
+                {a.count > 1 && <span className="shrink-0 rounded-full px-1.5 text-[10.5px] font-bold bg-brand/20 text-content ring-1 ring-inset ring-brand/30">{a.count} new</span>}
               </p>
               <p className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug text-content-2">{a.preview}</p>
               <p className="mt-1 flex items-center gap-1 truncate text-[11.5px] text-content-3">
