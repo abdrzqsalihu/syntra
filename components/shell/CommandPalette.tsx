@@ -12,7 +12,7 @@ import { deriveMeetingStatus } from "@/lib/meeting-status";
 import { shortDate } from "@/lib/format";
 
 import { useShell } from "./ShellProvider";
-import { applyTheme } from "./theme";
+import { sweepTheme } from "@/lib/themeSweep";
 
 const KIND_WORD: Record<SearchResult["kind"], string> = {
   meeting: "Meeting",
@@ -58,7 +58,7 @@ const groupClass =
  */
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
-  const { workspace, workspaces, startNow, openSchedule, openJoin, setWorkspaceId } = useShell();
+  const { workspace, workspaces, startNow, openSchedule, openJoin, switchWorkspace } = useShell();
   const [query, setQuery] = useState("");
   const [meetings, setMeetings] = useState<MyMeeting[] | null>(null);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -191,17 +191,14 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
 
               {workspaces.length > 0 && (
                 <Command.Group heading="Switch to" className={groupClass}>
-                  <Item value="switch personal" onSelect={() => run(() => setWorkspaceId(null))} meta={!workspace ? "current" : undefined}>
+                  <Item value="switch personal" onSelect={() => run(() => switchWorkspace(null))} meta={!workspace ? "current" : undefined}>
                     Personal
                   </Item>
                   {workspaces.map((w) => (
                     <Item
                       key={w.id}
                       value={`switch ${w.name}`}
-                      onSelect={() => {
-                        setWorkspaceId(w.id);
-                        go(`/workspaces/${w.id}`);
-                      }}
+                      onSelect={() => run(() => switchWorkspace(w.id))}
                       meta={workspace?.id === w.id ? "current" : undefined}
                     >
                       {w.name}
@@ -232,13 +229,13 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
               )}
 
               <Command.Group heading="Appearance" className={groupClass}>
-                <Item value="theme paper light" onSelect={() => run(() => applyTheme("light"))}>
+                <Item value="theme paper light" onSelect={() => run(() => sweepTheme("light"))}>
                   Light theme
                 </Item>
-                <Item value="theme night dark" onSelect={() => run(() => applyTheme("dark"))}>
+                <Item value="theme night dark" onSelect={() => run(() => sweepTheme("dark"))}>
                   Dark theme
                 </Item>
-                <Item value="theme system" onSelect={() => run(() => applyTheme("system"))}>
+                <Item value="theme system" onSelect={() => run(() => sweepTheme("system"))}>
                   Match system
                 </Item>
               </Command.Group>

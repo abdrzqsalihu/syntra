@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useShell } from "./ShellProvider";
+import { sweepTheme } from "@/lib/themeSweep";
+
 import { THEME_LABEL, useTheme, type ThemeChoice } from "./theme";
 
 /** "Working in" switcher: personal or one of your workspaces. The trigger is supplied by the caller. */
@@ -31,24 +33,21 @@ export function ContextSwitcher({
   align?: "start" | "end";
 }) {
   const router = useRouter();
-  const { workspaces, workspace, setWorkspaceId } = useShell();
+  const { workspaces, workspace, switchWorkspace } = useShell();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} className="w-64">
         <DropdownMenuLabel>Working in</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => setWorkspaceId(null)}>
+        <DropdownMenuItem onSelect={() => switchWorkspace(null)}>
           <span className="flex-1">Personal</span>
           {!workspace && <Check className="!text-brand" />}
         </DropdownMenuItem>
         {workspaces.map((w) => (
           <DropdownMenuItem
             key={w.id}
-            onSelect={() => {
-              setWorkspaceId(w.id);
-              router.push(`/workspaces/${w.id}`);
-            }}
+            onSelect={() => switchWorkspace(w.id)}
           >
             <span className="flex-1 truncate">{w.name}</span>
             {workspace?.id === w.id ? <Check className="!text-brand" /> : <span className="text-[11px] font-semibold capitalize text-content-3">{w.role}</span>}
@@ -128,7 +127,7 @@ export function AccountMenu({
   const { signOut } = useClerk();
   const router = useRouter();
   const { user, name } = useDisplayName();
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
 
   return (
     <DropdownMenu>
@@ -143,7 +142,7 @@ export function AccountMenu({
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Appearance</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as ThemeChoice)}>
+        <DropdownMenuRadioGroup value={theme} onValueChange={(v) => sweepTheme(v as ThemeChoice, document.activeElement)}>
           {(["dark", "light", "system"] as ThemeChoice[]).map((t) => (
             <DropdownMenuRadioItem key={t} value={t} onSelect={(e) => e.preventDefault()}>
               {THEME_LABEL[t]}
