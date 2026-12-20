@@ -151,9 +151,8 @@ export default function AcceptInviteClient() {
 
   if (view.kind === "working") {
     return (
-      <Card>
-        <DotMark size={32} animated className="text-content-2" />
-        <p className="text-content-2">Completing your invitation…</p>
+      <Card title="Joining the workspace" icon={<DotMark size={28} animated className="text-content-2" />}>
+        <p role="status" className="text-[14px] leading-relaxed text-content-2">Checking your invitation. This only takes a moment.</p>
       </Card>
     );
   }
@@ -161,38 +160,50 @@ export default function AcceptInviteClient() {
   if (view.kind === "needs_profile") {
     return (
       <Card title="Finish setting up your account">
-        <div className="flex w-full flex-col gap-3">
-          <Input
-            placeholder="Username"
-            value={form.username}
-            onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-            className="h-11 bg-sunken"
-          />
-          <Input
-            type="password"
-            placeholder="Password"
-            value={form.password}
-            onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-            className="h-11 bg-sunken"
-          />
-          <Button
-            size="lg"
+        <p className="-mt-2 text-[14px] leading-relaxed text-content-2">Pick a username and password. Your email comes from the invitation.</p>
+        <form
+          className="flex w-full flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!submitting && form.username.trim() && form.password) void submitSignUp();
+          }}
+        >
+          <label className="flex flex-col gap-2">
+            <span className="text-[13px] font-medium text-content-2">Username</span>
+            <Input
+              autoComplete="username"
+              autoFocus
+              value={form.username}
+              onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+              className="h-11 rounded-[10px] bg-sheet"
+            />
+          </label>
+          <label className="flex flex-col gap-2">
+            <span className="text-[13px] font-medium text-content-2">Password</span>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={form.password}
+              onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+              className="h-11 rounded-[10px] bg-sheet"
+            />
+          </label>
+          <button
+            type="submit"
             disabled={submitting || !form.username.trim() || !form.password}
-            onClick={submitSignUp}
-            className="w-full"
+            className="mk-btn-primary mt-1 inline-flex h-11 w-full items-center justify-center rounded-[12px] text-[15px] font-medium text-white transition-[filter,transform,opacity] active:translate-y-px disabled:opacity-50"
           >
             {submitting ? "Creating your account…" : "Join workspace"}
-          </Button>
-        </div>
+          </button>
+        </form>
       </Card>
     );
   }
 
   if (view.kind === "success") {
     return (
-      <Card>
-        <CheckCircle2 className="text-ok" size={28} strokeWidth={1.5} aria-hidden />
-        <p className="text-content-2">You&apos;re in. Taking you to the workspace…</p>
+      <Card title="You're in" icon={<CheckCircle2 className="text-ok" size={28} strokeWidth={1.5} aria-hidden />}>
+        <p role="status" className="text-[14px] leading-relaxed text-content-2">Taking you to the workspace…</p>
       </Card>
     );
   }
@@ -200,8 +211,8 @@ export default function AcceptInviteClient() {
   const { title, body, action } = describeError(view.code, view.workspaceId, router);
   return (
     <Card title={title} icon={<XCircle className="text-content-3" size={28} strokeWidth={1.5} aria-hidden />}>
-      <p className="max-w-sm text-center text-content-2">{body}</p>
-      {view.detail && <p className="max-w-sm text-center font-mono text-[11px] text-content-3">{view.detail}</p>}
+      <p className="text-[14px] leading-relaxed text-content-2">{body}</p>
+      {view.detail && <p className="font-mono text-[11.5px] leading-relaxed text-content-3">{view.detail}</p>}
       {action}
     </Card>
   );
@@ -261,6 +272,7 @@ function describeError(
   }
 }
 
+/** Same voice as the Clerk steps beside it: no card, left-aligned, a plain title, one action. */
 function Card({
   title,
   icon,
@@ -271,9 +283,9 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex w-full flex-col items-center gap-5 rounded-[26px] border border-hairline bg-sheet px-8 py-11 text-center">
+    <div className="auth-step flex w-full flex-col items-start gap-5 text-left">
       {icon}
-      {title && <h1 className="text-[24px] font-bold tracking-head">{title}</h1>}
+      {title && <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] text-content">{title}</h1>}
       {children}
     </div>
   );

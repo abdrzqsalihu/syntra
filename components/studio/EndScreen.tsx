@@ -1,17 +1,20 @@
 "use client";
 
-import { ArrowRight, Clock3, PhoneOff, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { getMeetingDetail } from "@/actions/meeting-detail.actions";
-import { Button } from "@/components/ui/button";
+import JoinScreen from "@/components/meeting/JoinScreen";
 import { durationWords } from "@/lib/format";
-import { useEntrance } from "@/lib/motion";
 
-import { StudioFrame, StudioHeader } from "./StudioChrome";
+import { useOptionalMeetingInfo } from "./MeetingContext";
 
-/** After the call: what happened, how long you were in, and where the notes are. */
+/**
+ * After the call, in the same open composition as everything before it:
+ * whether it ended or you left, how long you were in, and -- for members --
+ * the way to the meeting's page, where its notes, decisions and tasks are.
+ */
 export default function EndScreen({
   meetingId,
   title,
@@ -26,7 +29,7 @@ export default function EndScreen({
   guest: boolean;
 }) {
   const [record, setRecord] = useState(false);
-  const scope = useEntrance<HTMLDivElement>([]);
+  const link = useOptionalMeetingInfo()?.link;
 
   useEffect(() => {
     if (guest) return;
@@ -35,49 +38,48 @@ export default function EndScreen({
       .catch(() => {});
   }, [guest, meetingId]);
 
+  const home = guest ? "/" : "/dashboard";
+  const time = secondsInRoom > 30 ? `You were in for ${durationWords(secondsInRoom)}.` : "";
+  const body =
+    !guest && record
+      ? `${time} The chat, notes and decisions are on the meeting's page, and the recording appears there once it's processed.`.trim()
+      : time || "Thanks for joining.";
+
   return (
-    <StudioFrame>
-      <StudioHeader label={title} homeHref={guest ? "/" : "/dashboard"} />
-      <main className="grid flex-1 place-items-center px-4 pb-16 pt-4">
-        <div ref={scope} className="w-full max-w-[460px] rounded-[26px] bg-sheet p-7 text-center ring-1 ring-inset ring-hairline sm:p-8">
-          <div data-enter className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-danger/15 text-danger">
-            <PhoneOff className="h-6 w-6" strokeWidth={1.8} />
-          </div>
-          <h1 data-enter className="mt-5 text-[24px] font-bold leading-tight tracking-head text-content">
-            {ended ? "The meeting has ended" : "You left the meeting"}
-          </h1>
-          <p data-enter className="mt-1.5 text-[13.5px] text-content-2">
-            {title}
-          </p>
-          {secondsInRoom > 30 && (
-            <p data-enter className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full bg-sunken px-3.5 py-1.5 text-[12.5px] font-semibold text-content-2 ring-1 ring-inset ring-hairline">
-              <Clock3 className="h-3.5 w-3.5" /> You were in for {durationWords(secondsInRoom)}
-            </p>
-          )}
-          {!guest && record && (
-            <p data-enter className="mt-4 text-[12.5px] text-content-3">
-              Chat, notes and decisions are saved on the meeting page. Recordings appear there once processed.
-            </p>
-          )}
-          <div data-enter className="mt-7 flex flex-col gap-2">
-            {!guest && record && (
-              <Button asChild size="xl" className="w-full">
-                <Link href={`/meetings/${meetingId}`}>
-                  View meeting notes <ArrowRight />
-                </Link>
-              </Button>
-            )}
-            {!ended && (
-              <Button size="xl" variant="soft" className="w-full" onClick={() => window.location.reload()}>
-                <RotateCcw /> Rejoin
-              </Button>
-            )}
-            <Button asChild size="xl" variant="ghost" className="w-full">
-              <Link href={guest ? "/" : "/dashboard"}>Back to Syntra</Link>
-            </Button>
-          </div>
-        </div>
-      </main>
-    </StudioFrame>
+    <JoinScreen
+      stateKey={ended ? "ended" : "left"}
+      label={title}
+      homeHref={home}
+      tone="stop"
+      status={ended ? "Meeting ended" : "You left the meeting"}
+      title={title}
+      body={body}
+      link={ended ? undefined : link}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        {!guest && record && (
+          <Link
+            href={`/meetings/${meetingId}`}
+            className="mk-btn-primary inline-flex h-12 items-center justify-center gap-2 rounded-[12px] px-6 text-[15px] font-medium text-white transition-[filter,transform] duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+          >
+            Open the meeting page <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
+        )}
+        {!ended && (
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-[12px] border border-hairline-strong px-6 text-[15px] font-medium text-content transition-[background-color,transform] duration-150 hover:bg-content/[0.05] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden /> Rejoin
+          </button>
+        )}
+      </div>
+      <div className="mt-4">
+        <Link href={home} className="inline-flex h-10 items-center gap-1.5 rounded-lg text-[14px] font-medium text-content-2 transition-colors hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to Syntra
+        </Link>
+      </div>
+    </JoinScreen>
   );
 }

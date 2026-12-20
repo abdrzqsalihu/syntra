@@ -42,6 +42,12 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider
+      // Only Clerk's own components read these (the auth pages); plain words
+      // that add to the page around them instead of repeating it.
+      localization={{
+        signIn: { start: { title: "Sign in to Syntra", subtitle: "Continue with an account below, or use your email or username." } },
+        signUp: { start: { title: "Create your account", subtitle: "It takes a minute. You can invite your team afterwards." } },
+      }}
       appearance={{
         layout: {
           unsafe_disableDevelopmentModeWarnings: true,

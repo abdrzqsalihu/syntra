@@ -6,10 +6,11 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { cancelJoinRequest, getMeetingAccess, requestToJoin } from "@/actions/meeting.actions";
 import { DotMark } from "@/components/brand/DotMark";
+import { useOptionalMeetingInfo } from "@/components/studio/MeetingContext";
 import { StudioFrame, StudioHeader } from "@/components/studio/StudioChrome";
-import { Button } from "@/components/ui/button";
 import type { MeetingAccess } from "@/lib/meetingAccess";
-import { useEntrance } from "@/lib/motion";
+
+import JoinScreen from "./JoinScreen";
 
 export type AccessApi = {
   get: (callId: string) => Promise<MeetingAccess>;
@@ -25,56 +26,30 @@ const serverApi: AccessApi = {
   cancel: cancelJoinRequest,
 };
 
-/**
- * One composition for every state of the door: the headline on the left
- * says where you stand, the right column holds the single thing you can do
- * about it. States crossfade into each other rather than swapping screens.
- */
-function Door({
-  stateKey,
-  label,
-  homeHref,
-  kicker,
-  title,
-  body,
-  mark,
-  children,
-}: {
-  stateKey: string;
-  label: string;
-  homeHref: string;
-  kicker: string;
-  title: ReactNode;
-  body: ReactNode;
-  mark?: ReactNode;
-  children?: ReactNode;
-}) {
-  const scope = useEntrance<HTMLDivElement>([stateKey]);
+const primary =
+  "mk-btn-primary inline-flex h-12 items-center justify-center gap-2 rounded-[12px] px-6 text-[15px] font-medium text-white transition-[filter,transform,opacity] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
+const secondary =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-[12px] border border-hairline-strong px-6 text-[15px] font-medium text-content transition-[background-color,border-color,transform] duration-150 hover:bg-content/[0.05] active:translate-y-px disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60";
+
+/** How long you've been waiting at the door, so the wait never feels stuck. */
+function Waited() {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setS((v) => v + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
   return (
-    <StudioFrame>
-      <StudioHeader label={label} homeHref={homeHref} />
-      <main className="grid flex-1 place-items-center px-4 pb-16 pt-4">
-        <div ref={scope} key={stateKey} className="w-full max-w-[440px] rounded-[26px] bg-sheet p-7 text-center ring-1 ring-inset ring-hairline sm:p-8">
-          <div data-enter className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-tile text-content-2 ring-1 ring-inset ring-hairline">
-            {mark ?? <DotMark size={30} />}
-          </div>
-          <p data-enter className="mt-5 text-[12px] font-semibold text-content-2">
-            {kicker}
-          </p>
-          <h1 data-enter className="mt-1.5 text-[24px] font-bold leading-tight tracking-head text-content">
-            {title}
-          </h1>
-          <p data-enter className="mx-auto mt-2 max-w-[22rem] text-[13.5px] leading-relaxed text-content-2">
-            {body}
-          </p>
-          {children && (
-            <div data-enter className="mt-7 flex flex-col">
-              {children}
-            </div>
-          )}
-        </div>
-      </main>
-    </StudioFrame>
+    <span className="font-mono tabular-nums">
+      {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+    </span>
+  );
+}
+
+function HomeLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex h-10 items-center gap-1.5 rounded-lg text-[14px] font-medium text-content-2 transition-colors hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+      <ArrowLeft className="h-4 w-4" aria-hidden /> {children}
+    </Link>
   );
 }
 
@@ -98,6 +73,8 @@ export default function AccessGate({
   requiresName?: boolean;
   homeHref?: string;
 }) {
+  const info = useOptionalMeetingInfo();
+  const link = info?.link;
   const [access, setAccess] = useState<MeetingAccess>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -130,17 +107,27 @@ export default function AccessGate({
   if (!access) {
     if (failed)
       return (
-        <Door stateKey="failed" label="The door" homeHref={homeHref} kicker="Connection" title="Couldn't check your access" body="We couldn't check whether you can come in. Your connection may have dropped for a moment.">
-          <Button size="xl" className="w-full" onClick={refresh}>
+        <JoinScreen
+          stateKey="failed"
+          label="Joining"
+          homeHref={homeHref}
+          tone="stop"
+          status="Connection problem"
+          title="We couldn't check your access"
+          body="Your connection may have dropped for a moment. Try again, and you'll pick up where you left off."
+          link={link}
+        >
+          <button type="button" className={`${primary} w-full sm:w-auto`} onClick={refresh}>
             Try again
-          </Button>
-        </Door>
+          </button>
+        </JoinScreen>
       );
     return (
-      <StudioFrame>
-        <StudioHeader label="The door" homeHref={homeHref} />
-        <div className="grid flex-1 place-items-center" role="status" aria-label="Checking access">
-          <DotMark size={40} animated className="text-content-2" />
+      <StudioFrame atmosphere>
+        <StudioHeader label="Joining" homeHref={homeHref} />
+        <div className="flex flex-1 flex-col items-center justify-center gap-4" role="status">
+          <DotMark size={36} animated className="text-content-2" />
+          <p className="text-[13.5px] text-content-3">Checking the meeting…</p>
         </div>
       </StudioFrame>
     );
@@ -150,65 +137,63 @@ export default function AccessGate({
 
   if (access.status === "notfound")
     return (
-      <Door
+      <JoinScreen
         stateKey="notfound"
-        label="The door"
+        label="Joining"
         homeHref={homeHref}
-        kicker="No such room"
-        title="Meeting not found"
-        body="The link may be mistyped, or the meeting has been taken down. Check with whoever sent it."
-        mark={<DotMark size={36} className="opacity-40" />}
+        tone="stop"
+        status="Meeting not found"
+        title="This meeting isn't available"
+        body="The link may be mistyped, or the meeting has been removed. Check with whoever sent it."
+        link={link}
       >
-        <Button asChild size="xl" variant="secondary" className="w-full">
-          <Link href={homeHref}>
-            <ArrowLeft /> {homeWord}
-          </Link>
-        </Button>
-      </Door>
+        <HomeLink href={homeHref}>{homeWord}</HomeLink>
+      </JoinScreen>
     );
 
   if (access.status === "denied")
     return (
-      <Door
+      <JoinScreen
         stateKey="denied"
         label={access.title}
         homeHref={homeHref}
-        kicker="Request declined"
-        title="Request declined"
+        tone="stop"
+        status="Request declined"
+        title={access.title}
         body={
           <>
-            {access.hostName} didn&apos;t let you into <span className="text-content">{access.title}</span>. If you think that&apos;s a mistake, get in touch with them directly.
+            {access.hostName} didn&apos;t let you in this time. If you think that&apos;s a mistake, get in touch with them directly.
           </>
         }
-        mark={<DotMark size={36} className="opacity-40" />}
+        link={link}
       >
-        <Button asChild size="xl" variant="secondary" className="w-full">
-          <Link href={homeHref}>
-            <ArrowLeft /> {homeWord}
-          </Link>
-        </Button>
-      </Door>
+        <HomeLink href={homeHref}>{homeWord}</HomeLink>
+      </JoinScreen>
     );
 
   if (access.status === "pending")
     return (
-      <Door
+      <JoinScreen
         stateKey="pending"
         label={access.title}
         homeHref={homeHref}
-        kicker="Request sent"
-        title="Waiting to be let in"
-        mark={<DotMark size={36} animated />}
-        body={
+        tone="waiting"
+        status={
           <span role="status">
-            {access.hostName} has been told you&apos;re here. Keep this page open; you&apos;ll walk straight into <span className="text-content">{access.title}</span> the moment they let you in.
+            Waiting for {access.hostName} · <Waited />
           </span>
         }
+        title={access.title}
+        body={
+          <>
+            {access.hostName} can see you&apos;re waiting. Keep this page open; you&apos;ll go straight into the meeting as soon as they let you in.
+          </>
+        }
+        link={link}
       >
-        <Button
-          size="xl"
-          variant="secondary"
-          className="w-full"
+        <button
+          type="button"
+          className={`${secondary} w-full sm:w-auto`}
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -221,8 +206,8 @@ export default function AccessGate({
           }}
         >
           {busy ? "Cancelling…" : "Cancel request"}
-        </Button>
-      </Door>
+        </button>
+      </JoinScreen>
     );
 
   // status: "none". Not yet admitted -- and, for a guest, not yet named either.
@@ -242,36 +227,47 @@ export default function AccessGate({
   };
 
   return (
-    <Door
+    <JoinScreen
       stateKey="none"
-      label="The door"
+      label="Joining"
       homeHref={homeHref}
-      kicker={`Hosted by ${access.hostName}`}
+      status={`Hosted by ${access.hostName}`}
       title={access.title}
-      body={`${access.hostName} lets people in one by one. Knock, and they'll see you're waiting.`}
+      body={
+        requiresName
+          ? `Tell ${access.hostName} who you are, and they'll let you in. You don't need an account.`
+          : `${access.hostName} lets people in one at a time. Ask, and they'll see you're waiting.`
+      }
+      link={link}
     >
       <form onSubmit={knock} className="flex flex-col gap-3">
         {requiresName && (
-          <label className="block">
-            <span className="mb-2 block text-[12px] font-semibold text-content-2">Your name</span>
+          <label htmlFor="guest-name" className="text-[13px] font-medium text-content-2">
+            Your name
+          </label>
+        )}
+        <div className="flex flex-col gap-3 sm:flex-row">
+          {requiresName && (
             <input
+              id="guest-name"
               autoFocus
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={60}
-              placeholder="Your name"
-              className="h-12 w-full rounded-2xl border border-hairline bg-sunken px-4 text-[15px] text-content outline-none transition-colors placeholder:text-content-3 focus:border-signal"
+              placeholder="How you'll appear in the call"
+              className="h-12 w-full min-w-0 rounded-[12px] border border-hairline bg-sheet sm:flex-1 px-4 text-[15px] text-content outline-none transition-[border-color,outline-color] placeholder:text-content-3 hover:border-hairline-strong focus:border-brand focus:outline focus:outline-[3px] focus:outline-brand/20"
             />
-          </label>
-        )}
-        <Button type="submit" size="xl" className="mt-3 w-full justify-between" disabled={busy || nameMissing}>
-          {busy ? "Sending request…" : "Ask to join"}
-          <ArrowRight />
-        </Button>
-        <Link href={homeHref} className="mt-2 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold text-content-3 hover:text-content">
-          <ArrowLeft className="h-3.5 w-3.5" /> {homeWord}
-        </Link>
+          )}
+          <button type="submit" className={`${primary} ${requiresName ? "sm:w-auto" : "sm:self-start"} w-full`} disabled={busy || nameMissing}>
+            {busy ? "Asking…" : "Ask to join"}
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+        <div className="mt-3">
+          <HomeLink href={homeHref}>{homeWord}</HomeLink>
+        </div>
       </form>
-    </Door>
+    </JoinScreen>
   );
 }

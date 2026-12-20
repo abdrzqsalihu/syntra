@@ -750,10 +750,36 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   }
 } */
 
-/* Clerk: the auth pages are dark (charcoal), so the Apple mark is inverted there.
-   Everything else is themed through Clerk's appearance prop, per surface. */
-.auth-surface .cl-providerIcon__apple {
+/* Clerk on the auth pages. They follow the theme, so the Apple mark is
+   inverted at night only. Everything else is themed through Clerk's
+   appearance prop (components/auth/authAppearance.ts). */
+:root:not([data-theme="light"]) .auth-surface .cl-providerIcon__apple {
   filter: invert(1);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .auth-surface .cl-providerIcon__apple {
+    filter: none;
+  }
+}
+/* Each step's header and body rise in, so moving between steps (sign in,
+   verify, reset) reads as a page turning rather than a swap. */
+.auth-step {
+  animation: auth-step 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.auth-step-late {
+  animation-delay: 0.06s;
+}
+@keyframes auth-step {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: none; }
+}
+/* The join screens (components/meeting/JoinScreen.tsx) use the same rise, line by line. */
+.join-in {
+  animation: auth-step 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-step,
+  .join-in { animation: none; }
 }
 .cl-socialButtons {
   display: flex;

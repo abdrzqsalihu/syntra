@@ -221,7 +221,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
   if (hasLeft) {
     return <EndScreen meetingId={call?.id ?? ""} title={title} ended={endedForAll || !!endedAt} secondsInRoom={Math.round((Date.now() - joinedAt.current) / 1000)} guest={guest} />;
   }
-  if (callingState === CallingState.JOINING || callingState === CallingState.IDLE) return <Loader fullscreen label="Joining" />;
+  if (callingState === CallingState.JOINING || callingState === CallingState.IDLE) return <Loader fullscreen label="Joining the call…" />;
 
   const disconnected = callingState === CallingState.RECONNECTING || callingState === CallingState.OFFLINE || callingState === CallingState.MIGRATING;
   const startedAt = session?.started_at ? new Date(session.started_at).getTime() : joinedAt.current;
