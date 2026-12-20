@@ -37,6 +37,7 @@ import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
 
 import ActivityChart from "./ActivityChart";
+import DotField from "./DotField";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -338,7 +339,8 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
 
   if (!meeting) {
     return (
-      <Panel data-enter className="tone-signal flex flex-col justify-between overflow-hidden p-6">
+      <Panel data-enter className="tone-signal-wash relative isolate flex flex-col justify-between overflow-hidden p-6">
+        <DotField />
         <div>
           <Pill tone="muted">Calendar clear</Pill>
           <h2 className="mt-4 text-[22px] font-bold leading-tight tracking-head text-content">No meetings coming up</h2>
@@ -375,7 +377,8 @@ function NextUp({ meeting, now, onStart, onSchedule, starting }: { meeting: MyMe
   };
 
   return (
-    <Panel data-enter className={cn("flex flex-col overflow-hidden p-6", isLive ? "tone-danger" : "tone-signal")}>
+    <Panel data-enter className={cn("relative isolate flex flex-col overflow-hidden p-6", isLive ? "tone-danger-wash" : "tone-signal-wash")}>
+      <DotField />
       <div className="flex items-center justify-between gap-3">
         {isLive ? <Pill tone="live"><span className="h-1.5 w-1.5 animate-pulse-live rounded-full bg-danger" /> Live now</Pill> : <Pill tone="brand">Next up</Pill>}
         <span className="truncate text-[12px] font-semibold text-content-3">{meeting.workspaceName ?? "Personal"}</span>

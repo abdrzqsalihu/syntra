@@ -200,6 +200,34 @@
     background-image: none;
   }
 }
+/* The same washes without the printed dots, for panels that draw their dots
+   with <DotField> (components/home/DotField.tsx) so they can move. */
+.tone-signal-wash {
+  background-image: linear-gradient(150deg, rgb(var(--sy-brand) / 0.13), rgb(var(--sy-brand) / 0.03) 45%, transparent 70%);
+}
+:root[data-theme="light"] .tone-signal-wash {
+  background-image: none;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .tone-signal-wash {
+    background-image: none;
+  }
+}
+.tone-danger-wash {
+  background-image: linear-gradient(150deg, rgb(var(--sy-danger) / 0.18), rgb(var(--sy-danger) / 0.04) 50%, transparent 75%);
+}
+/* DotField's colour: faint ink at night (as the printed texture), Soft Violet by day so it reads on white. */
+.dot-field {
+  --dot: rgb(var(--sy-content) / 0.07);
+}
+:root[data-theme="light"] .dot-field {
+  --dot: rgb(143 124 206 / 0.34);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .dot-field {
+    --dot: rgb(143 124 206 / 0.34);
+  }
+}
 .tone-danger {
   background-image:
     radial-gradient(rgb(var(--sy-content) / 0.07) 1px, transparent 1.2px),
