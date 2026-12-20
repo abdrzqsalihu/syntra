@@ -14,8 +14,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { releaseDevices } from "@/components/meeting/releaseDevices";
-import { Avatar, AvatarStack, Pill } from "@/components/ui/bits";
-import { Button } from "@/components/ui/button";
+import { Avatar, AvatarStack } from "@/components/ui/bits";
 import { useToast } from "@/hooks/use-toast";
 import { dur, ease, gsap, prefersReducedMotion, pulse, useEntrance } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -36,9 +35,12 @@ function Unlit({ name, image, message }: { name: string; image?: string; message
 }
 
 /**
- * The lobby: your preview large on the left, the meeting and one button on
- * the right. Entering expands the preview to fill the screen before the
- * room takes over, so the transition reads as walking in.
+ * The lobby: your preview large on the left; on the right, in the same open
+ * column as the door before it (no card), the meeting, who's already inside,
+ * your devices and one button. Entering expands the preview to fill the
+ * screen before the room takes over, so the transition reads as walking in.
+ * If the browser is blocking the camera or microphone, it says how to fix
+ * that and offers to ask again.
  */
 export default function Lobby({ onJoined, guest = false }: { onJoined: () => void; guest?: boolean }) {
   const call = useCall();
@@ -116,6 +118,12 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
     }
   };
 
+  // Ask for the camera and microphone again (after the visitor unblocks them, or to re-prompt).
+  const retryDevices = () => {
+    call.camera.enable().catch(() => {});
+    call.microphone.enable().catch(() => {});
+  };
+
   const copyLink = async () => {
     await navigator.clipboard.writeText(link);
     pulse(copyRef.current);
@@ -123,20 +131,20 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
   };
 
   return (
-    <StudioFrame>
+    <StudioFrame atmosphere>
       <StudioHeader
         label="Ready to join?"
         homeHref={guest ? "/" : "/dashboard"}
         right={
-          <Link href={guest ? "/" : "/dashboard"} className="hidden h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-content-2 ring-1 ring-inset ring-hairline hover:text-content sm:inline-flex">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to Syntra
+          <Link href={guest ? "/" : "/dashboard"} className="hidden h-9 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-content-2 transition-colors hover:text-content sm:inline-flex">
+            <ArrowLeft className="h-4 w-4" /> Back to Syntra
           </Link>
         }
       />
 
-      <main ref={scope} className="relative mx-auto grid w-full max-w-[1400px] flex-1 content-center gap-4 px-4 pb-32 pt-2 sm:px-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:pb-10">
+      <main ref={scope} className="relative mx-auto grid w-full max-w-[1400px] flex-1 content-center gap-6 px-4 pb-36 pt-2 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pb-10">
         <section aria-label="Camera preview" className="min-w-0">
-          <div ref={mirror} className="relative aspect-[4/5] origin-center overflow-hidden rounded-[26px] bg-sheet ring-1 ring-inset ring-hairline sm:aspect-video">
+          <div ref={mirror} className="relative aspect-[4/5] origin-center overflow-hidden rounded-[20px] bg-sheet ring-1 ring-inset ring-hairline sm:aspect-video">
             <VideoPreview
               className="!h-full !w-full [&_video]:!h-full [&_video]:!w-full [&_video]:object-cover"
               DisabledVideoPreview={() => <Unlit name={name} image={user?.imageUrl} message="Camera is off" />}
@@ -173,42 +181,54 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
             </div>
           </div>
           {blocked && (
-            <p role="alert" className="mt-3 rounded-2xl bg-warn/15 px-4 py-3 text-[12.5px] font-semibold text-warn">
-              Your browser is blocking the camera or microphone. Allow access from the icon in the address bar to be seen and heard.
-            </p>
+            <div role="alert" className="mt-3 flex flex-col gap-3 rounded-[14px] border border-warn/25 bg-warn/[0.08] px-4 py-3.5 sm:flex-row sm:items-center">
+              <p className="flex-1 text-[13.5px] leading-relaxed text-content-2">
+                <span className="font-medium text-warn">Camera or microphone blocked.</span> Allow access from the icon in your browser&apos;s address bar so people can see and hear you.
+              </p>
+              <button type="button" onClick={retryDevices} className="h-9 shrink-0 rounded-[10px] border border-hairline-strong px-3.5 text-[13px] font-medium text-content transition-colors hover:bg-content/[0.05]">
+                Ask again
+              </button>
+            </div>
           )}
         </section>
 
-        <section ref={side} className="flex min-w-0 flex-col rounded-[26px] bg-sheet p-6 ring-1 ring-inset ring-hairline">
-          <div data-enter className="flex items-center justify-between">
-            <Pill tone="signal">{hostName ? `Hosted by ${hostName}` : "Meeting"}</Pill>
-          </div>
-          <h1 data-enter className="mt-4 text-[26px] font-bold leading-tight tracking-head text-content">
+        <section ref={side} className="flex min-w-0 flex-col lg:py-2">
+          <p data-enter className="flex items-center gap-2 text-[13px] font-medium text-content-2">
+            <span aria-hidden className={cn("h-2 w-2 rounded-full", inside.length ? "bg-ok" : "bg-brand")} />
+            {hostName ? `Hosted by ${hostName}` : "Meeting"}
+          </p>
+          <h1 data-enter className="mt-3 text-balance text-[clamp(1.75rem,3vw,2.25rem)] font-semibold leading-[1.08] tracking-[-0.035em] text-content">
             {title}
           </h1>
-          <div data-enter className="mt-4 flex items-center gap-3 rounded-2xl bg-sunken p-3 ring-1 ring-inset ring-hairline">
+          <div data-enter className="mt-6 flex items-center gap-3 border-y border-hairline py-4">
             {inside.length > 0 ? (
               <>
                 <AvatarStack people={inside.map((p) => ({ name: p.user.name || p.user.id, image: p.user.image }))} max={4} size={30} />
-                <span className="text-[13px] text-content-2">{inside.length === 1 ? `${inside[0].user.name || "Someone"} is in the meeting` : `${inside.length} people are in the meeting`}</span>
+                <span className="text-[14px] text-content-2">{inside.length === 1 ? `${inside[0].user.name || "Someone"} is already here` : `${inside.length} people are already here`}</span>
               </>
             ) : (
-              <span className="text-[13px] text-content-2">No one else is here yet. You&apos;ll be first.</span>
+              <span className="text-[14px] text-content-2">No one else is here yet. You&apos;ll be the first.</span>
             )}
           </div>
 
-          <div data-enter className={cn("mt-5 space-y-4 lg:block", devices ? "block" : "hidden")}>
+          <div data-enter className={cn("mt-6 space-y-4 lg:block", devices ? "block" : "hidden")}>
+            <p className="text-[13px] font-medium text-content-2">Devices</p>
             <DeviceSelectorAudioInput visualType="dropdown" title="Microphone" />
             <DeviceSelectorVideo visualType="dropdown" title="Camera" />
             <DeviceSelectorAudioOutput visualType="dropdown" title="Speaker" speakerTestVisible={false} />
           </div>
 
           <div data-enter className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-hairline bg-canvas p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:static lg:mt-auto lg:border-0 lg:bg-transparent lg:p-0 lg:pt-6">
-            <Button size="xl" className="w-full" disabled={joining} onClick={join}>
-              {joining ? "Joining…" : "Join meeting"} <ArrowRight />
-            </Button>
+            <button
+              type="button"
+              className="mk-btn-primary inline-flex h-12 w-full items-center justify-center gap-2 rounded-[12px] text-[15px] font-medium text-white transition-[filter,transform,opacity] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+              disabled={joining}
+              onClick={join}
+            >
+              {joining ? "Joining…" : "Join meeting"} <ArrowRight className="h-4 w-4" aria-hidden />
+            </button>
             {!guest && (
-              <button ref={copyRef} onClick={copyLink} className="flex h-11 items-center justify-center gap-2 rounded-full text-[13px] font-semibold text-content-2 ring-1 ring-inset ring-hairline transition-colors hover:text-content">
+              <button ref={copyRef} onClick={copyLink} className="flex h-11 items-center justify-center gap-2 rounded-[12px] border border-hairline text-[14px] font-medium text-content-2 transition-colors hover:border-hairline-strong hover:text-content">
                 <Copy className="h-4 w-4" /> Copy invite link
               </button>
             )}

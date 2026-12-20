@@ -49,3 +49,8 @@ export function useMeetingInfo() {
   if (!v) throw new Error("useMeetingInfo must be used inside <MeetingProvider>");
   return v;
 }
+
+/** The same, or null outside a meeting (screens that can render either way). */
+export function useOptionalMeetingInfo() {
+  return useContext(Ctx);
+}

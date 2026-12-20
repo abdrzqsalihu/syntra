@@ -18,7 +18,8 @@ function Loader({ fullscreen = false, label = "Loading" }: { fullscreen?: boolea
       )}
     >
       <DotMark size={28} animated className={fullscreen ? "text-content-2" : undefined} />
-      <span className="sr-only">{label}</span>
+      {/* full-screen waits (opening a meeting) say what's happening; inline ones stay quiet */}
+      <span className={fullscreen ? "text-[13.5px] text-content-3" : "sr-only"}>{label}</span>
     </div>
   );
 }

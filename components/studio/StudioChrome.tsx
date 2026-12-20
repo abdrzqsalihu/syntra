@@ -23,16 +23,28 @@ export function StudioHeader({ label, homeHref = "/dashboard", right }: { label:
       </div>
       <div className="flex items-center gap-3">
         {right}
-        <span className="rounded-full bg-sheet px-3 py-1.5 font-mono text-[12px] text-content-2 ring-1 ring-inset ring-hairline">{now ? clock(now) : "--:--"}</span>
+        <span className="font-mono text-[12px] tabular-nums text-content-3">{now ? clock(now) : "--:--"}</span>
       </div>
     </header>
   );
 }
 
-/** Full-viewport studio surface. */
-export function StudioFrame({ children, className }: { children: ReactNode; className?: string }) {
+/**
+ * Full-viewport studio surface. With `atmosphere` (the screens before and
+ * after a call, never the call itself): the night sky of the site, as a low
+ * violet glow from the upper right where the sun sits on the landing page,
+ * fading into the studio's dark -- light enough to feel like Syntra, quiet
+ * enough to leave the eye on the words.
+ */
+export function StudioFrame({ children, className, atmosphere = false }: { children: ReactNode; className?: string; atmosphere?: boolean }) {
   return (
-    <div className={cn("surface-studio relative flex min-h-dvh flex-col overflow-hidden bg-canvas text-content", className)}>
+    <div className={cn("surface-studio relative isolate flex min-h-dvh flex-col overflow-hidden bg-canvas text-content", className)}>
+      {atmosphere && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+          <div className="absolute inset-0 bg-[radial-gradient(70%_60%_at_88%_-8%,rgb(143_124_206/0.20),transparent_70%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(50%_40%_at_10%_110%,rgb(118_88_214/0.10),transparent_70%)]" />
+        </div>
+      )}
       {children}
     </div>
   );

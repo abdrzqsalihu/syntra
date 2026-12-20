@@ -14,14 +14,12 @@ import {
   startGuestRequest,
 } from "@/actions/guest.actions";
 import { resolveMeeting, type ResolvedMeeting } from "@/actions/meeting-link.actions";
-import { DotMark } from "@/components/brand/DotMark";
 import Loader from "@/components/Loader";
 import AccessGate, { type AccessApi } from "@/components/meeting/AccessGate";
+import JoinScreen from "@/components/meeting/JoinScreen";
 import Lobby from "@/components/studio/Lobby";
 import { MeetingProvider } from "@/components/studio/MeetingContext";
 import Room from "@/components/studio/Room";
-import { StudioFrame, StudioHeader } from "@/components/studio/StudioChrome";
-import { Button } from "@/components/ui/button";
 import { useGetCallById } from "@/hooks/useGetCallById";
 import StreamVideoProvider, { type StreamIdentity } from "@/providers/StreamClientProvider";
 
@@ -34,26 +32,9 @@ const MeetingContent = ({ id, guest = false }: { id: string; guest?: boolean }) 
   const [inRoom, setInRoom] = useState(false);
   const { call, isCallLoading } = useGetCallById(id);
 
-  if (isCallLoading) return <Loader fullscreen label="Finding the room" />;
+  if (isCallLoading) return <Loader fullscreen label="Opening the meeting…" />;
 
-  if (!call)
-    return (
-      <StudioFrame>
-        <StudioHeader label="Meeting" homeHref={guest ? "/" : "/dashboard"} />
-        <main className="grid flex-1 place-items-center px-4 pb-16">
-          <div className="w-full max-w-[440px] rounded-[26px] bg-sheet p-8 text-center ring-1 ring-inset ring-hairline">
-            <DotMark size={34} className="mx-auto text-content-3" />
-            <h1 className="mt-5 text-[24px] font-bold tracking-head">Meeting not found</h1>
-            <p className="mt-2 text-[13.5px] leading-relaxed text-content-2">The link may be mistyped, or the meeting is no longer available.</p>
-            <Button asChild size="lg" variant="soft" className="mt-6">
-              <Link href={guest ? "/" : "/dashboard"}>
-                <ArrowLeft /> Back to Syntra
-              </Link>
-            </Button>
-          </div>
-        </main>
-      </StudioFrame>
-    );
+  if (!call) return <Unavailable guest={guest} body="The link may be mistyped, or the meeting is no longer available." />;
 
   return (
     <main className="surface-studio h-dvh w-full bg-canvas">
@@ -84,7 +65,7 @@ function GuestMeetingContent({ id }: { id: string }) {
     getGuestIdentity(id).then((g) => setIdentity(g ? { id: g.id, name: g.name } : undefined));
   }, [id]);
 
-  if (!identity) return <Loader fullscreen />;
+  if (!identity) return <Loader fullscreen label="Getting you ready…" />;
 
   return (
     <StreamVideoProvider identity={identity} tokenProvider={() => guestStreamToken(id)}>
@@ -93,23 +74,18 @@ function GuestMeetingContent({ id }: { id: string }) {
   );
 }
 
-function NotFound({ guest }: { guest: boolean }) {
+/** A link that leads nowhere: the same composition as every other step of joining. */
+function Unavailable({ guest, body }: { guest: boolean; body: string }) {
+  const home = guest ? "/" : "/dashboard";
   return (
-    <StudioFrame>
-      <StudioHeader label="Meeting" homeHref={guest ? "/" : "/dashboard"} />
-      <main className="grid flex-1 place-items-center px-4 pb-16">
-        <div className="w-full max-w-[440px] rounded-[26px] bg-sheet p-8 text-center ring-1 ring-inset ring-hairline">
-          <DotMark size={34} className="mx-auto text-content-3" />
-          <h1 className="mt-5 text-[24px] font-bold tracking-head">Meeting not found</h1>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-content-2">Check the code in the link, or ask whoever sent it for a new one.</p>
-          <Button asChild size="lg" variant="soft" className="mt-6">
-            <Link href={guest ? "/" : "/dashboard"}>
-              <ArrowLeft /> Back to Syntra
-            </Link>
-          </Button>
-        </div>
-      </main>
-    </StudioFrame>
+    <JoinScreen stateKey="unavailable" label="Joining" homeHref={home} tone="stop" status="Meeting not found" title="This meeting isn't available" body={body}>
+      <Link
+        href={home}
+        className="inline-flex h-10 items-center gap-1.5 rounded-lg text-[14px] font-medium text-content-2 transition-colors hover:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden /> Back to Syntra
+      </Link>
+    </JoinScreen>
   );
 }
 
@@ -140,8 +116,8 @@ const Meeting = ({ params }: PageProps) => {
     };
   }, [param]);
 
-  if (!isLoaded || resolved === undefined) return <Loader fullscreen />;
-  if (resolved === null) return <NotFound guest={!isSignedIn} />;
+  if (!isLoaded || resolved === undefined) return <Loader fullscreen label="Finding the meeting…" />;
+  if (resolved === null) return <Unavailable guest={!isSignedIn} body="Check the code in the link, or ask whoever sent it for a new one." />;
 
   const id = resolved.id;
   const personalParam = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("personal");
