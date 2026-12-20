@@ -2,15 +2,602 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Fraunces: soft, slightly wonky terminals echo Nunito's rounded forms */
+/* Fraunces (marketing only): soft, slightly wonky terminals */
 .font-display {
   font-variation-settings: "SOFT" 100, "WONK" 1;
 }
 
-/* ======== Scrollbars: thin, quiet, tinted with the Syntra violet ======== */
+/* ================= Syntra surface tokens =================
+   Violet, Periwinkle & Cool Neutrals -- refined foundation. Surfaces are
+   near-neutral Ink/Slate (dark) or Cloud (light) with only a faint violet
+   undertone; the three brand violets now carry distinct jobs instead of all
+   competing for the same elements:
+     - brand (Soft Violet) is the identity AND every selected/active state:
+       the logo, the active nav item (a tint), selected dates and tabs,
+       switches/checkboxes, badges and counts, status rails, chart data and
+       tonal washes. Anything that carries text (tabs, dates, counts, tags)
+       is a tint -- brand at low opacity, a brand ring, neutral ink -- so no
+       label ever sits on a solid violet. Solid fills carry only graphics
+       (marks, checks, thumbs), which are white (on-brand).
+     - signal (#7658D6, a deeper sibling of Soft Violet) is only for primary actions -- New meeting,
+       Start meeting, Join, Send -- plus focus rings and the speaking ring.
+     - Two colours, related by opacity rather than by extra shades. mint
+       (Periwinkle) is no longer used for UI states; neither violet is used
+       as small inline text, since neither reads safely in both themes.
+   canvas = the floor, sheet = panels, sunken = wells inside panels,
+   tile = raised controls, float = menus/popovers that sit above panels.
+   signal-soft (Lavender Mist) backs subtle tinted selected-state surfaces;
+   gold marks decisions; danger (red) means live, recording or destructive;
+   ok/warn are success/warning -- semantic colours stay clearly apart from
+   the brand violets. Space-separated RGB for alpha. */
 :root {
-  --scrollbar-thumb: rgb(203 60 255 / 0.35);
-  --scrollbar-thumb-hover: rgb(203 60 255 / 0.7);
+  color-scheme: dark;
+  --sy-canvas: 17 17 22;
+  --sy-sheet: 27 26 34;
+  --sy-sunken: 13 13 17;
+  --sy-tile: 38 36 46;
+  --sy-raised: 38 36 46;
+  --sy-float: 46 44 56;
+  --sy-hairline: 42 40 50;
+  --sy-hairline-strong: 56 53 65;
+  --sy-content: 245 243 248;
+  --sy-content-2: 170 166 179;
+  --sy-content-3: 142 137 152;
+  --sy-brand: 143 124 206;
+  --sy-on-brand: 255 255 255;
+  --sy-signal: 118 88 214;
+  --sy-signal-soft: 42 32 74;
+  --sy-on-signal: 245 243 248;
+  --sy-mint: 185 176 232;
+  --sy-on-mint: 26 22 36;
+  --sy-gold: 213 166 83;
+  --sy-on-gold: 40 28 6;
+  --sy-danger: 239 90 76;
+  --sy-ok: 74 196 136;
+  --sy-warn: 224 144 56;
+  --scrollbar-thumb: rgb(245 243 248 / 0.14);
+  --scrollbar-thumb-hover: rgb(245 243 248 / 0.26);
+}
+
+/* Light: Cloud floor, white panels, Ink type, the same Electric Violet (dark
+   enough to read as text on white too), Lavender Mist and Periwinkle tints,
+   and an always-dark sidebar island. Not an inversion of dark. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --sy-canvas: 247 246 250;
+  --sy-sheet: 255 255 255;
+  --sy-sunken: 244 243 247;
+  --sy-tile: 236 235 241;
+  --sy-raised: 255 255 255;
+  --sy-float: 255 255 255;
+  --sy-hairline: 228 227 234;
+  --sy-hairline-strong: 210 208 218;
+  --sy-content: 37 34 45;
+  --sy-content-2: 119 115 129;
+  --sy-content-3: 138 134 150;
+  --sy-brand: 143 124 206;
+  --sy-on-brand: 255 255 255;
+  --sy-signal: 118 88 214;
+  --sy-signal-soft: 217 210 242;
+  --sy-on-signal: 255 255 255;
+  --sy-mint: 185 176 232;
+  --sy-on-mint: 26 22 36;
+  --sy-gold: 156 123 46;
+  --sy-on-gold: 255 255 255;
+  --sy-danger: 205 60 50;
+  --sy-ok: 24 128 80;
+  --sy-warn: 176 92 26;
+  --scrollbar-thumb: rgb(37 34 45 / 0.16);
+  --scrollbar-thumb-hover: rgb(37 34 45 / 0.3);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --sy-canvas: 247 246 250;
+    --sy-sheet: 255 255 255;
+    --sy-sunken: 244 243 247;
+    --sy-tile: 236 235 241;
+    --sy-raised: 255 255 255;
+    --sy-float: 255 255 255;
+    --sy-hairline: 228 227 234;
+    --sy-hairline-strong: 210 208 218;
+    --sy-content: 37 34 45;
+    --sy-content-2: 119 115 129;
+    --sy-content-3: 138 134 150;
+    --sy-brand: 143 124 206;
+    --sy-on-brand: 255 255 255;
+    --sy-signal: 118 88 214;
+    --sy-signal-soft: 217 210 242;
+    --sy-on-signal: 255 255 255;
+    --sy-mint: 185 176 232;
+    --sy-on-mint: 26 22 36;
+    --sy-gold: 156 123 46;
+    --sy-on-gold: 255 255 255;
+    --sy-danger: 205 60 50;
+    --sy-ok: 24 128 80;
+    --sy-warn: 176 92 26;
+    --scrollbar-thumb: rgb(37 34 45 / 0.16);
+    --scrollbar-thumb-hover: rgb(37 34 45 / 0.3);
+  }
+}
+
+/* Dark Ink/Slate tokens shared by the room and the sidebar island. */
+.surface-studio,
+.surface-dark {
+  color-scheme: dark;
+  --sy-canvas: 17 17 22;
+  --sy-sheet: 27 26 34;
+  --sy-sunken: 13 13 17;
+  --sy-tile: 38 36 46;
+  --sy-raised: 38 36 46;
+  --sy-float: 46 44 56;
+  --sy-hairline: 42 40 50;
+  --sy-hairline-strong: 56 53 65;
+  --sy-content: 245 243 248;
+  --sy-content-2: 170 166 179;
+  --sy-content-3: 142 137 152;
+  --sy-brand: 143 124 206;
+  --sy-on-brand: 255 255 255;
+  --sy-signal: 118 88 214;
+  --sy-signal-soft: 42 32 74;
+  --sy-on-signal: 245 243 248;
+  --sy-mint: 185 176 232;
+  --sy-on-mint: 26 22 36;
+  --sy-gold: 213 166 83;
+  --sy-on-gold: 40 28 6;
+  --sy-danger: 239 90 76;
+  --sy-ok: 74 196 136;
+  --sy-warn: 224 144 56;
+  --scrollbar-thumb: rgb(245 243 248 / 0.14);
+  --scrollbar-thumb-hover: rgb(245 243 248 / 0.26);
+}
+
+/* The room sits a step deeper than the app, so video reads brightest. */
+.surface-studio {
+  --sy-canvas: 12 12 16;
+  --sy-sheet: 22 21 28;
+  --sy-sunken: 9 9 12;
+  background-color: rgb(var(--sy-canvas));
+  color: rgb(var(--sy-content));
+}
+
+/* In Light theme the island is deep Ink/Slate, a deliberate dark block on the Cloud floor. */
+:root[data-theme="light"] .surface-dark {
+  --sy-sheet: 30 28 38;
+  --sy-tile: 44 41 53;
+  --sy-sunken: 20 19 25;
+  --sy-hairline: 54 50 63;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .surface-dark {
+    --sy-sheet: 30 28 38;
+    --sy-tile: 44 41 53;
+    --sy-sunken: 20 19 25;
+    --sy-hairline: 54 50 63;
+  }
+}
+
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Featured surface: a flat tonal wash of the accent plus a fine dot grid --
+ * a printed texture, not a light source. Used for one hero panel per screen.
+ */
+.tone-signal {
+  background-image:
+    radial-gradient(rgb(var(--sy-content) / 0.05) 1px, transparent 1.2px),
+    linear-gradient(150deg, rgb(var(--sy-brand) / 0.13), rgb(var(--sy-brand) / 0.03) 45%, transparent 70%);
+  background-size: 16px 16px, 100% 100%;
+}
+:root[data-theme="light"] .tone-signal {
+  background-image: none;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .tone-signal {
+    background-image: none;
+  }
+}
+.tone-danger {
+  background-image:
+    radial-gradient(rgb(var(--sy-content) / 0.07) 1px, transparent 1.2px),
+    linear-gradient(150deg, rgb(var(--sy-danger) / 0.18), rgb(var(--sy-danger) / 0.04) 50%, transparent 75%);
+  background-size: 16px 16px, 100% 100%;
+}
+
+/* No shadows, anywhere -- including third-party widgets (Clerk, Stream). */
+.cl-rootBox *,
+.str-video * {
+  box-shadow: none !important;
+}
+
+/*
+ * Iconography: one thin line weight for every Lucide icon in the product.
+ * Lucide's default is 2 and call sites had drifted between 1.2 and 3; this
+ * CSS beats the stroke-width attribute, so per-icon strokeWidth props no
+ * longer matter -- change the weight here, not at the call site.
+ */
+.lucide {
+  stroke-width: 1.2;
+}
+/* Small glyphs (12-14px) get a little more weight so they don't fade out. */
+.lucide:is(.h-3, .h-3\.5, .size-3, .size-3\.5, [width="11"], [width="12"], [width="13"], [width="14"]) {
+  stroke-width: 1.35;
+}
+/* A checkmark inside a filled checkbox or selected chip has to read at a glance. */
+.lucide-check:is(.h-3, .h-3\.5) {
+  stroke-width: 1.75;
+}
+/* Filled glyphs (play, pause) are drawn by fill alone and keep no outline. */
+.lucide[stroke-width="0"] {
+  stroke-width: 0;
+}
+
+/* ================= Marketing site (.mk) =================
+   The page is a white, lightly grained sheet holding an inset rounded
+   frame; the frame holds a softer panel whose top is a lavender-dusk sky
+   (the hero) and whose body carries the product cards. Product windows sit
+   on a "wallpaper" scene. Dark is the same composition at night, not an
+   inversion. Space-separated RGB where alpha is needed. */
+.mk {
+  --mk-page: 14 14 18;
+  --mk-frame: 19 18 24;
+  --mk-panel: 23 22 29;
+  --mk-card: 27 26 34;
+  --mk-line: 255 255 255;
+  --mk-sky:
+    radial-gradient(80% 42% at 50% 74%, rgb(143 124 206 / 0.18) 0%, rgb(143 124 206 / 0) 72%),
+    linear-gradient(180deg, #2c2549 0%, #221d37 34%, #1b1926 64%, rgb(23 22 29) 92%);
+  --mk-wall:
+    radial-gradient(70% 60% at 78% 18%, rgb(217 210 242 / 0.18) 0%, transparent 60%),
+    linear-gradient(160deg, #2f2752 0%, #3a2f66 38%, #272137 78%, #1d1a26 100%);
+  --mk-frame-1: linear-gradient(180deg, rgb(143 124 206 / 0.55), rgb(185 176 232 / 0.18));
+  --mk-frame-2: linear-gradient(180deg, rgb(185 176 232 / 0.45), rgb(118 88 214 / 0.25));
+  --mk-frame-3: linear-gradient(180deg, rgb(118 88 214 / 0.45), rgb(143 124 206 / 0.18));
+  --mk-grain-alpha: 0.05;
+  background-color: rgb(var(--mk-page));
+}
+:root[data-theme="light"] .mk {
+  --mk-page: 255 255 255;
+  --mk-frame: 249 248 252;
+  --mk-panel: 240 238 246;
+  --mk-card: 255 255 255;
+  --mk-line: 37 34 45;
+  --mk-sky:
+    radial-gradient(80% 42% at 50% 74%, rgb(255 238 226 / 0.55) 0%, rgb(255 238 226 / 0) 72%),
+    linear-gradient(180deg, #b3a6e3 0%, #cec6ef 34%, #e4dff4 64%, rgb(240 238 246) 92%);
+  --mk-wall:
+    radial-gradient(70% 60% at 78% 18%, rgb(255 244 236 / 0.75) 0%, transparent 60%),
+    linear-gradient(160deg, #a596df 0%, #c3b8ee 42%, #e6def4 78%, #f5e9e4 100%);
+  --mk-frame-1: linear-gradient(180deg, #c9bff0, #e9e5f8);
+  --mk-frame-2: linear-gradient(180deg, #d9d2f2, #b9b0e8);
+  --mk-frame-3: linear-gradient(180deg, #c2b5ef, #ebe6f8);
+  --mk-grain-alpha: 0.035;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .mk {
+    --mk-page: 255 255 255;
+    --mk-frame: 249 248 252;
+    --mk-panel: 240 238 246;
+    --mk-card: 255 255 255;
+    --mk-line: 37 34 45;
+    --mk-sky:
+      radial-gradient(80% 42% at 50% 74%, rgb(255 238 226 / 0.55) 0%, rgb(255 238 226 / 0) 72%),
+      linear-gradient(180deg, #b3a6e3 0%, #cec6ef 34%, #e4dff4 64%, rgb(240 238 246) 92%);
+    --mk-wall:
+      radial-gradient(70% 60% at 78% 18%, rgb(255 244 236 / 0.75) 0%, transparent 60%),
+      linear-gradient(160deg, #a596df 0%, #c3b8ee 42%, #e6def4 78%, #f5e9e4 100%);
+    --mk-frame-1: linear-gradient(180deg, #c9bff0, #e9e5f8);
+    --mk-frame-2: linear-gradient(180deg, #d9d2f2, #b9b0e8);
+    --mk-frame-3: linear-gradient(180deg, #c2b5ef, #ebe6f8);
+    --mk-grain-alpha: 0.035;
+  }
+}
+/* Film grain over the large grounds -- texture, not decoration. */
+.mk-grain {
+  position: relative;
+  isolation: isolate;
+}
+.mk-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--mk-grain-alpha);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+.mk-sky {
+  background-image: var(--mk-sky);
+}
+.mk-wall {
+  background-image: var(--mk-wall);
+}
+/* The sky's layers (after cap.so's hero): light shafts, drifting mist, a sun
+   (a moon at night), a vignette on the top corners and a ground that meets the
+   panel cleanly. All of it is still for reduced motion. */
+.mk {
+  --mk-sun: radial-gradient(closest-side, rgb(217 210 242 / 0.28) 0%, rgb(143 124 206 / 0.12) 40%, transparent 100%);
+  --mk-mist-a: rgb(217 210 242 / 0.07);
+  --mk-ray: rgb(217 210 242 / 0.05);
+  --mk-vignette: rgb(0 0 0 / 0.38);
+  --mk-shadow: 0 0 0 / 0.55;
+}
+:root[data-theme="light"] .mk {
+  --mk-sun: radial-gradient(closest-side, rgb(255 248 238 / 0.95) 0%, rgb(255 230 214 / 0.5) 35%, transparent 100%);
+  --mk-mist-a: rgb(255 255 255 / 0.3);
+  --mk-ray: rgb(255 255 255 / 0.28);
+  --mk-vignette: rgb(76 58 150 / 0.14);
+  --mk-shadow: 40 26 110 / 0.28;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .mk {
+    --mk-sun: radial-gradient(closest-side, rgb(255 248 238 / 0.95) 0%, rgb(255 230 214 / 0.5) 35%, transparent 100%);
+    --mk-mist-a: rgb(255 255 255 / 0.3);
+    --mk-ray: rgb(255 255 255 / 0.28);
+    --mk-vignette: rgb(76 58 150 / 0.14);
+    --mk-shadow: 40 26 110 / 0.28;
+  }
+}
+.mk-sun {
+  background: var(--mk-sun);
+  animation: mk-breathe 9s ease-in-out infinite alternate;
+}
+.mk-rays {
+  background: repeating-conic-gradient(from 200deg at 92% -12%, transparent 0deg 5deg, var(--mk-ray) 6deg 7deg, transparent 8deg 13deg);
+  -webkit-mask-image: radial-gradient(80% 90% at 88% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(80% 90% at 88% 0%, #000 0%, transparent 70%);
+  animation: mk-sway 18s ease-in-out infinite alternate;
+}
+.mk-mist {
+  background:
+    radial-gradient(66.7% 15% at 41.7% 35%, var(--mk-mist-a) 0%, transparent 100%),
+    radial-gradient(66.7% 15% at 62.5% 56%, var(--mk-mist-a) 0%, transparent 100%);
+  animation: mk-mist 44s ease-in-out infinite alternate;
+}
+.mk-vignette {
+  background: radial-gradient(75% 75% at 50% 50%, transparent 50%, var(--mk-vignette) 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 75%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 75%);
+}
+.mk-ground {
+  background: linear-gradient(180deg, rgb(var(--mk-panel) / 0) 0%, rgb(var(--mk-panel)) 100%);
+}
+@keyframes mk-breathe { from { opacity: 0.8; } to { opacity: 1; } }
+@keyframes mk-sway { from { transform: translate3d(-12px, 0, 0) rotate(-0.6deg); } to { transform: translate3d(12px, 0, 0) rotate(0.6deg); } }
+@keyframes mk-mist { from { transform: translate3d(-20px, 0, 0); } to { transform: translate3d(20px, 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .mk-sun, .mk-rays, .mk-mist { animation: none; }
+}
+/* Marketing type: two faces, one job each. Manrope carries every word a
+   visitor reads, and hierarchy comes from size, weight and tone (a light,
+   muted lead against a heavier ink line) rather than from a second face.
+   JetBrains Mono appears only where the product itself would print data:
+   step numbers, links, times. No caps-and-tracking eyebrows.
+   Size is for headlines only. Supporting copy is ordinary text -- 14px on
+   phones, 16px from tablets up -- and metadata sits below that. Phones get
+   their own heading scale rather than a shrunken desktop. */
+@layer components {
+  .mk-h2 {
+    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.6rem);
+    font-weight: 500;
+    line-height: 1.14;
+    letter-spacing: -0.034em;
+    text-wrap: balance;
+  }
+  .mk-h3 {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.022em;
+  }
+  .mk-lead {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: -0.006em;
+    color: rgb(var(--sy-content-2));
+    text-wrap: pretty;
+  }
+  @media (min-width: 640px) {
+    .mk-h3 { font-size: 18px; }
+    .mk-lead { font-size: 16px; }
+  }
+  .mk-body {
+    font-size: 14px;
+    line-height: 1.55;
+    letter-spacing: -0.006em;
+    color: rgb(var(--sy-content-2));
+    text-wrap: pretty;
+  }
+  .mk-label {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    color: rgb(var(--sy-content-3));
+  }
+  .mk-meta {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+}
+
+/* Native smooth scrolling for in-page links on the marketing site only;
+   sections carry scroll-margin so they land below the floating navigation. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.mk) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Product state changes inside marketing screens: a new note, a swapped tab, a
+   tile taking the stage. Short and soft, so they read as the product updating,
+   not as the page performing. */
+.mk-arrive {
+  animation: mk-arrive 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes mk-arrive {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+/* A row that has just been created glows once, then settles. */
+.mk-flash {
+  animation: mk-flash 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes mk-flash {
+  0% { background-color: rgb(143 124 206 / 0.22); }
+  100% { background-color: rgb(143 124 206 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk-arrive, .mk-flash { animation: none; }
+}
+
+/* Product frames sit in the page, not above it: a hairline edge and the
+   window's own tone separate them. No drop shadow. */
+.mk-window {
+  box-shadow: 0 0 0 1px rgb(var(--mk-line) / 0.1);
+}
+
+/* The site's pointer (components/marketing/Cursor.tsx). Periwinkle at rest
+   and Lavender Mist when it frames something, at night; Soft Violet and
+   Refined Violet by day. The native cursor is hidden only while the custom
+   one is live, and fields keep their native caret. */
+html.mk-cursor,
+html.mk-cursor * {
+  cursor: none !important;
+}
+html.mk-cursor :is(input, textarea, [contenteditable="true"], [contenteditable=""]) {
+  cursor: text !important;
+}
+.mk-cursor-layer {
+  --cur: #b9b0e8;
+  --cur-on: #d9d2f2;
+}
+:root[data-theme="light"] .mk-cursor-layer {
+  --cur: #8f7cce;
+  --cur-on: #7658d6;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .mk-cursor-layer {
+    --cur: #8f7cce;
+    --cur-on: #7658d6;
+  }
+}
+.mk-cursor-ink {
+  border-color: color-mix(in oklab, var(--cur-on) calc(var(--lock, 0) * 100%), var(--cur));
+}
+.mk-cursor-dot {
+  background: var(--cur);
+}
+/* The label is a tile name label from the room: dark glass, white type. */
+.mk-cursor-label {
+  background: rgb(18 17 24 / 0.86);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.mk-cursor-label[data-action="true"] {
+  background: #7658d6;
+  box-shadow: none;
+}
+
+/* Touch has no pointer to dress up; a tap answers with the same four
+   framing marks opening out from the finger, once. */
+.mk-tap {
+  position: fixed;
+  z-index: 2147483000;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.mk-tap i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: solid #8f7cce;
+  border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 2px;
+  animation: mk-tap 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes mk-tap {
+  from { opacity: 0.9; translate: 0 0; }
+  to { opacity: 0; translate: var(--tx) var(--ty); }
+}
+
+/* Primary action: Refined Violet with a lit top edge (inset highlight, not a drop shadow). */
+.mk-btn-primary {
+  background: linear-gradient(180deg, #8a70e0 0%, #7658d6 55%, #6b4dcc 100%);
+  box-shadow: inset 0 0 0 1px rgb(84 58 176 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.12);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.12);
+}
+.mk-btn-primary:hover {
+  filter: brightness(1.05);
+}
+
+/* Theme switching on the site. Elsewhere in the app: one quiet cross-fade.
+   On the marketing page (data-vt="sweep"): the new theme spreads from the
+   hero's sun with a feathered edge, across and down the page. */
+@property --vt-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+html[data-vt="sweep"]::view-transition-old(root),
+html[data-vt="sweep"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-vt="sweep"]::view-transition-new(root) {
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 100%) var(--vt-y, 0%), #000 var(--vt-r), transparent calc(var(--vt-r) + 14vmax));
+  mask-image: radial-gradient(circle at var(--vt-x, 100%) var(--vt-y, 0%), #000 var(--vt-r), transparent calc(var(--vt-r) + 14vmax));
+  animation: mk-sweep 1.05s cubic-bezier(0.62, 0, 0.3, 1) both;
+}
+@keyframes mk-sweep {
+  from { --vt-r: -14vmax; }
+  to { --vt-r: 175vmax; }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* SplitText line masks keep descenders from being clipped. */
+.split-line {
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+/* Native date/time pickers follow the surface instead of the OS. */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  opacity: 0.45;
+  cursor: pointer;
+}
+:root:not([data-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator,
+:root:not([data-theme="light"]) input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 
 /* Chromium, Edge and Safari. The track is invisible; a 10px hit area holds a 4px thumb that grows a little on hover. */
@@ -56,11 +643,30 @@
     --live: 255 84 84; /* recording indicator */
   }
 
-  /* Smooth scrolling is handled by Lenis (components/SmoothScroll.tsx); a native
-     scroll-behavior here would fight it, so it is intentionally not set. */
+  /* Scrolling is native everywhere; the marketing site's scroll story is driven by real scroll position. */
 
   body {
-    font-family: var(--font-nunito), system-ui, sans-serif;
+    font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  body {
+    font-feature-settings: "cv05", "cv11";
+  }
+
+  /* Mono is for small technical accents only: times, codes, durations. */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .tracking-head {
+    letter-spacing: -0.022em;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -74,7 +680,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--violet));
+    outline: 2px solid rgb(var(--sy-signal));
     outline-offset: 2px;
   }
 }
@@ -144,38 +750,11 @@
   }
 } */
 
-/* CLERK CSS OVERIDE  */
-.cl-providerIcon__apple {
+/* Clerk: the auth pages are dark (charcoal), so the Apple mark is inverted there.
+   Everything else is themed through Clerk's appearance prop, per surface. */
+.auth-surface .cl-providerIcon__apple {
   filter: invert(1);
 }
-
-.cl-userButtonPopoverActionButton {
-  color: white;
-}
-
-.cl-userButtonPopoverActionButton:hover {
-  color: #cb3cff;
-}
-
-.cl-navbarButton {
-  color: white;
-}
-/* Active button with all its classes for higher specificity if needed */
-.cl-navbarButton.cl-button.cl-active {
-  color: #cb3cff;
-}
-
-.cl-internal-1rtobsb {
-  color: white;
-  border: rgb(17 24 39 / 0.8) solid 2px !important;
-}
-
-.cl-socialButtonsIconButton {
-  border: rgb(17 24 39 / 0.8) solid 1px !important;
-  padding: 13px;
-  color: white !important;
-}
-
 .cl-socialButtons {
   display: flex;
   justify-content: center;
@@ -192,53 +771,75 @@
   color: white;
 }
 
-/* ======== Syntra call theme: Stream variables mapped to the dashboard palette ======== */
+/* ======== Studio: Stream's call UI mapped to the room tokens ======== */
 .str-video.syntra-call {
-  font-family: var(--font-nunito), system-ui, sans-serif;
-  --str-video__primary-color: #cb3cff;
-  --str-video__secondary-color: #e08bff;
-  --str-video__text-color1: #ffffff;
-  --str-video__text-color2: rgb(255 255 255 / 0.72);
-  --str-video__text-color3: rgb(255 255 255 / 0.5);
-  --str-video__background-color0: #01000f;
-  --str-video__background-color1: #000519;
-  --str-video__background-color2: #0b1024;
-  --str-video__background-color4: #01000f;
-  --str-video__background-color5: #0b1024;
-  --str-video__danger-color: #ff5454;
-  --str-video__border-radius-sm: 10px;
-  --str-video__border-radius-md: 14px;
-  --str-video__border-radius-lg: 16px;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  --str-video__primary-color: rgb(var(--sy-signal));
+  --str-video__secondary-color: rgb(var(--sy-brand));
+  --str-video__text-color1: rgb(var(--sy-content));
+  --str-video__text-color2: rgb(var(--sy-content) / 0.66);
+  --str-video__text-color3: rgb(var(--sy-content) / 0.44);
+  --str-video__background-color0: rgb(var(--sy-canvas));
+  --str-video__background-color1: rgb(var(--sy-sheet));
+  --str-video__background-color2: rgb(var(--sy-tile));
+  --str-video__background-color4: rgb(var(--sy-canvas));
+  --str-video__background-color5: rgb(var(--sy-tile));
+  --str-video__danger-color: rgb(var(--sy-danger));
+  --str-video__border-radius-sm: 8px;
+  --str-video__border-radius-md: 12px;
+  --str-video__border-radius-lg: 14px;
 }
 
-/* Tiles */
+/* Tiles: no border, the face is the object. The speaker gets the one Electric Violet ring in the room. */
 .syntra-call .str-video__participant-view {
-  border-radius: 14px;
-  background: #000519;
-  border: 1px solid rgb(17 24 39 / 0.8);
+  border-radius: 16px;
+  background: rgb(var(--sy-tile));
+  border: 0;
   overflow: hidden;
-}
-.syntra-call .str-video__participant-view--speaking {
-  outline: 2px solid #cb3cff;
+  transition: outline-color 260ms cubic-bezier(.2,.8,.2,1);
+  outline: 2px solid transparent;
   outline-offset: -2px;
+  animation: tile-in 600ms cubic-bezier(.16,1,.3,1) both;
+}
+/* The speaker gets the one Electric Violet ring in the room, drawn just inside the edge. */
+.syntra-call .str-video__participant-view--speaking {
+  outline-color: rgb(var(--sy-signal));
+}
+@keyframes tile-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
 }
 .syntra-call .str-video__video-placeholder {
-  background: linear-gradient(135deg, #000519, #0b1024 60%, #1a0f2e);
+  background: radial-gradient(120% 90% at 50% 40%, rgb(var(--sy-float)) 0%, rgb(var(--sy-tile)) 60%, rgb(var(--sy-sheet)) 100%);
 }
 .syntra-call .str-video__participant-details {
-  left: 8px;
+  left: 10px;
   bottom: 8px;
   padding: 0;
   background: none;
-  color: white;
+  color: rgb(var(--sy-content));
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .syntra-call .str-video__participant-details__name {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgb(1 0 15 / 0.72);
-  backdrop-filter: blur(6px);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(var(--sy-canvas) / 0.72);
+}
+.syntra-call .str-video__participant-view::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 30%;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.55), transparent);
+}
+.syntra-call .str-video__participant-details,
+.syntra-call .str-video__participant-view > .str-video__call-controls__button {
+  z-index: 2;
 }
 
 /* Layouts fill the stage instead of being capped */
@@ -409,18 +1010,18 @@
   }
 }
 
-/* Avatars (camera off): soft violet tint instead of a solid fill */
+/* Avatars (camera off): a quiet raised disc; Electric Violet is reserved for the speaker ring */
 .syntra-call .str-video__avatar--initials-fallback {
-  background-color: rgb(203 60 255 / 0.18);
-  border: 1px solid rgb(203 60 255 / 0.35);
-  color: #fff;
-  font-weight: 700;
+  background-color: rgb(var(--sy-tile));
+  border: 1px solid rgb(255 255 255 / 0.08);
+  color: rgb(var(--sy-content));
+  font-weight: 600;
 }
 
 .syntra-call .str-video__video-placeholder .str-video__video-placeholder__initials-fallback {
-  background-color: rgb(203 60 255 / 0.18);
-  border: 1px solid rgb(203 60 255 / 0.35);
-  color: #fff;
+  background-color: rgb(var(--sy-tile));
+  border: 1px solid rgb(255 255 255 / 0.08);
+  color: rgb(var(--sy-content));
 }
 @media (max-width: 767px) {
   .syntra-call .str-video__speaker-layout--variant-bottom .str-video__speaker-layout__participants-bar .str-video__video-placeholder__initials-fallback,
@@ -433,25 +1034,40 @@
 
 /* Stream's stats button, matched to our control buttons */
 .syntra-call .str-video__composite-button__button-group {
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.07);
-  border: 1px solid rgb(17 24 39 / 0.8);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.08);
 }
 .syntra-call .str-video__composite-button__button-group .str-video__call-controls__button {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: transparent;
 }
 
-/* Participant list panel */
+/* Participant list, rendered inside the room panel's People tab */
 .syntra-call .str-video__participant-list {
-  background-color: #000519;
-  border: 1px solid rgb(17 24 39 / 0.8);
-  border-radius: 14px;
-  padding: 12px;
-  color: white;
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  color: rgb(var(--sy-content));
   height: 100%;
+}
+.syntra-call .str-video__participant-list-header {
+  display: none;
+}
+.syntra-call .str-video__participant-listing-item {
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.syntra-call .str-video__participant-listing-item:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+.syntra-call .str-video__search-input__container {
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 8px;
 }
 
 /* Setup preview fills its frame; the frame supplies the border and radius */
@@ -471,26 +1087,28 @@
   padding: 0;
 }
 .syntra-call .str-video__device-settings__device-selector-title {
-  font-size: 12px;
-  font-weight: 700;
+  font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 10px;
+  font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(255 255 255 / 0.5);
+  color: rgb(var(--sy-content) / 0.42);
   padding-bottom: 0;
   margin-bottom: 8px;
 }
 .syntra-call .str-video__dropdown-selected {
-  background: #01000f;
-  border: 1px solid rgb(17 24 39 / 0.9);
-  border-radius: 10px;
-  min-height: 44px;
+  background: rgb(var(--sy-sheet));
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 8px;
+  min-height: 40px;
+  font-size: 13px;
 }
 .syntra-call .str-video__dropdown-selected:hover {
-  border-color: rgb(31 41 55);
+  border-color: rgb(255 255 255 / 0.18);
 }
 .syntra-call .str-video__device-settings__option--selected,
 .syntra-call .str-video__dropdown-select__option--selected {
-  color: #cb3cff;
+  color: rgb(var(--sy-brand));
 }
 
 /* animation */

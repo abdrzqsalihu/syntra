@@ -14,15 +14,11 @@ export function Toaster() {
   const { toasts } = useToast();
 
   return (
-    <ToastProvider>
+    <ToastProvider swipeDirection="down">
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
-          <Toast
-            className="border-none bg-dark-3/80 text-white"
-            key={id}
-            {...props}
-          >
-            <div className="grid gap-1">
+          <Toast key={id} {...props}>
+            <div className="grid gap-0.5">
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && (
                 <ToastDescription>{description}</ToastDescription>

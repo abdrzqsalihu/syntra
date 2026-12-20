@@ -1,23 +1,24 @@
-import { LucideLoader } from "lucide-react";
 import React from "react";
 import { cn } from "@/lib/utils";
+import { DotMark } from "@/components/brand/DotMark";
 
 /**
- * Centered loading state. Fills the available area by default;
- * use `fullscreen` when nothing else has rendered yet (for example while the app connects).
+ * Centered loading state: the brand mark breathing pair by pair. Fills the
+ * available area by default; `fullscreen` covers the viewport in the room's
+ * dark studio surface (used while the call client connects).
  */
-function Loader({ fullscreen = false }: { fullscreen?: boolean }) {
+function Loader({ fullscreen = false, label = "Loading" }: { fullscreen?: boolean; label?: string }) {
   return (
     <div
       role="status"
       aria-live="polite"
       className={cn(
-        "flex w-full items-center justify-center",
-        fullscreen ? "h-dvh bg-dark-1" : "min-h-[45vh]"
+        "flex w-full flex-col items-center justify-center gap-4",
+        fullscreen ? "surface-studio h-dvh" : "min-h-[45vh] text-content-3"
       )}
     >
-      <LucideLoader className="animate-spin text-dark-2" size={28} aria-hidden />
-      <span className="sr-only">Loading</span>
+      <DotMark size={28} animated className={fullscreen ? "text-content-2" : undefined} />
+      <span className="sr-only">{label}</span>
     </div>
   );
 }

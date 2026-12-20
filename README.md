@@ -11,7 +11,8 @@ Syntra is a modern audio and video meeting management application designed to ma
 - **Framework:** Next.js
 - **Styling:** Tailwind CSS, Shadcn
 - **In-App Video & Audio:** Stream
-- **Authentication:** Clerk Auth
+- **Authentication:** Clerk Auth, Clerk Organizations (workspaces)
+- **Database:** PostgreSQL via Drizzle ORM (Neon in staging/production; local Postgres in dev, see below)
 
 
 ## Getting Started
@@ -19,7 +20,8 @@ Syntra is a modern audio and video meeting management application designed to ma
 ## Installation  
 
 ### Prerequisites  
-- Node.js installed on your machine.  
+- Node.js and **pnpm** installed on your machine.
+- A PostgreSQL database (any will do -- a local install, or a free hosted one like Neon or Supabase).
 - An account with **Stream** and **Clerk Auth** for API configuration.  
 
 ### Steps  
@@ -33,7 +35,7 @@ Syntra is a modern audio and video meeting management application designed to ma
    ```  
 3. Install dependencies:  
    ```bash  
-   npm install  
+   pnpm install
    ```  
 4. Configure environment variables:  
    - Create a `.env.local` file in the root directory.  
@@ -48,11 +50,17 @@ Syntra is a modern audio and video meeting management application designed to ma
      NEXT_PUBLIC_STREAM_API_KEY=<your-stream-api-key>  
      STREAM_SECRET_KEY=<your-stream-secret>
      NEXT_PUBLIC_BASE_URL=http://localhost:3000  
+     DATABASE_URL=postgres://user:password@host:5432/dbname
      ```  
+5. Apply migrations to your database:
+   ```bash
+   pnpm db:migrate
+   ```
+   (`pnpm db:generate` creates a new migration after a schema change in `lib/db/schema/`; `pnpm db:studio` opens Drizzle Studio to browse the database.)
 
-5. Start the development server:  
+6. Start the development server:  
    ```bash  
-   npm run dev  
+   pnpm dev
    ```  
 
 ## Usage  

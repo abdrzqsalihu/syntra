@@ -1,137 +1,108 @@
 "use client";
 
+import Link from "next/link";
+import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import { useRef, type ReactNode } from "react";
-import {
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from "motion/react";
-import { CalendarClock, MousePointer2 } from "lucide-react";
-import MeetingWindow from "./MeetingWindow";
 
-const ease = [0.22, 1, 0.36, 1] as const;
+import HeroClouds from "./HeroClouds";
+import MeetingTimeline from "./MeetingTimeline";
+import { STEPS, StepSwitcher, useStep } from "./ModeContext";
+import { EASE } from "./motion";
+import ProximityWeight from "./ProximityWeight";
 
-function Line({ children, delay }: { children: ReactNode; delay: number }) {
-  const reduce = useReducedMotion();
-  return (
-    <span className="block overflow-hidden pb-[0.14em] -mb-[0.14em]">
-      <motion.span
-        className="block"
-        initial={reduce ? false : { y: "110%" }}
-        animate={{ y: 0 }}
-        transition={{ duration: 0.9, delay, ease }}
-      >
-        {children}
-      </motion.span>
-    </span>
-  );
-}
-
+/**
+ * The opening says what Syntra is in one plain line -- video meetings for
+ * teams, with notes and tasks built in -- the call set light, the work heavy. Under the
+ * actions sits the proof, as an object rather than a screenshot: one real
+ * meeting's whole life, scheduled, held and followed up, playing through
+ * once and then left for the visitor to drag through. Clouds gather around
+ * the clear sky the headline sits in (HeroClouds); a soft light drifts toward the pointer;
+ * below, the product window is already rising into view.
+ */
 export default function Hero({ cta }: { cta: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
+  const ref = useRef<HTMLElement>(null);
+  const { step, docked } = useStep();
 
-  // Pointer-driven tilt, eased with springs.
-  const px = useMotionValue(0);
-  const py = useMotionValue(0);
-  const sx = useSpring(px, { stiffness: 80, damping: 20 });
-  const sy = useSpring(py, { stiffness: 80, damping: 20 });
-  const rotateY = useTransform(sx, [-1, 1], [-3, 3]);
-  const rotateX = useTransform(sy, [-1, 1], [2, -2]);
-
-  // Scroll parallax: the window drifts up slower than the page.
+  // The copy steps back as the window rises beneath it.
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const drift = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : -70]);
+  const fade = useTransform(scrollYProgress, [0.25, 0.85], reduce ? [1, 1] : [1, 0]);
+  const lift = useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [0, -50]);
+
+  // A light under the sky that leans toward the pointer, slowly.
+  const px = useMotionValue(0.5);
+  const py = useMotionValue(0.35);
+  const sx = useSpring(px, { stiffness: 40, damping: 18 });
+  const sy = useSpring(py, { stiffness: 40, damping: 18 });
+  const lx = useTransform(sx, (v) => `${(v - 0.5) * 28}%`);
+  const ly = useTransform(sy, (v) => `${(v - 0.35) * 20}%`);
+
+  const rise = (d: number) =>
+    reduce ? {} : { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.9, delay: d, ease: EASE.out } };
 
   return (
     <section
       ref={ref}
       onPointerMove={(e) => {
-        if (reduce) return;
+        if (reduce || e.pointerType !== "mouse") return;
         const r = e.currentTarget.getBoundingClientRect();
-        px.set(((e.clientX - r.left) / r.width) * 2 - 1);
-        py.set(((e.clientY - r.top) / r.height) * 2 - 1);
+        px.set((e.clientX - r.left) / r.width);
+        py.set((e.clientY - r.top) / r.height);
       }}
-      className="relative min-h-[100svh] overflow-hidden bg-plum-950 pt-16"
+      className="relative px-5 pb-12 pt-12 sm:pt-16 lg:pb-14 lg:pt-16 2xl:pt-20"
     >
-      {/* editorial column guides */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 mx-auto grid max-w-[1400px] grid-cols-4 px-5 sm:px-10">
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className="border-l border-white/[0.05] last:border-r" />
-        ))}
-      </div>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-40 bottom-0 h-[70%] w-[75%] bg-[radial-gradient(closest-side,rgba(203,60,255,0.2),rgba(75,18,70,0.22)_55%,transparent)]"
-      />
-
-      <div className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-[1400px] grid-cols-[minmax(0,1fr)] items-center gap-12 px-5 py-16 sm:px-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-10">
-        <div>
-          <h1 className="font-headline text-[clamp(2.9rem,5.6vw,5.4rem)] leading-[0.98] tracking-[-0.02em]">
-            <Line delay={0.05}>Your meetings,</Line>
-            <Line delay={0.17}>
-              <em className="pr-[0.05em] text-accent">all in one place.</em>
-            </Line>
-          </h1>
-
-          <motion.div
-            initial={reduce ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.45, ease }}
-          >
-            <p className="mt-7 max-w-md text-lg leading-relaxed text-white/70">
-              Start a call, schedule ahead, or join with a link. Syntra makes it easy to meet, record, and pick up where you left off.
-            </p>
-            <div className="mt-9">{cta}</div>
-          </motion.div>
-        </div>
-
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-[24px] lg:rounded-t-[28px]">
+        <div className="mk-sky absolute inset-0" />
+        <div className="mk-rays absolute -inset-x-10 inset-y-0" />
+        <div className="mk-sun absolute left-[84%] top-[-6%] aspect-square w-[75%] -translate-x-1/2 -translate-y-1/2" />
+        {/* clouds in front of the sun, so its light comes from behind them */}
+        <HeroClouds className="absolute inset-0 h-full w-full" />
         <motion.div
-          style={{ y: drift }}
-          initial={reduce ? false : { opacity: 0, y: 50 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1, delay: 0.3, ease }}
-          className="relative lg:-mr-[6vw]"
-        >
-          <div className="[perspective:1600px]">
-            <motion.div style={reduce ? undefined : { rotateX, rotateY }} className="relative [transform-style:preserve-3d]">
-              <MeetingWindow />
-
-              {/* cursor label, as in a collaborative canvas */}
-              <motion.div
-                aria-hidden
-                className="absolute left-[38%] top-[36%] hidden items-start sm:flex"
-                animate={reduce ? undefined : { x: [0, 14, 0], y: [0, -8, 0] }}
-                transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <MousePointer2 size={20} className="fill-accent text-accent" />
-                <span className="ml-1 mt-4 rounded-md rounded-tl-none bg-accent px-2 py-1 text-xs font-bold text-white">
-                  Amara
-                </span>
-              </motion.div>
-
-              {/* scheduled meeting, overlapping the window edge */}
-              <motion.div
-                aria-hidden
-                className="absolute -left-6 bottom-16 hidden items-center gap-3 rounded-xl border border-white/10 bg-plum-800 px-4 py-3 shadow-2xl sm:flex lg:-left-10"
-                animate={reduce ? undefined : { y: [0, -5, 0] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <span className="flex size-9 items-center justify-center rounded-lg bg-accent/20 text-accent">
-                  <CalendarClock size={18} />
-                </span>
-                <span className="text-sm">
-                  <span className="block font-bold">Design review</span>
-                  <span className="block text-xs tabular-nums text-white/60">Tue 10:30 · Scheduled</span>
-                </span>
-              </motion.div>
-            </motion.div>
-          </div>
-        </motion.div>
+          className="absolute left-1/2 top-[30%] aspect-square w-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{ x: lx, y: ly, background: "radial-gradient(closest-side, rgb(185 176 232 / 0.16), transparent 70%)" }}
+        />
+        <div className="mk-vignette absolute inset-0" />
+        <div className="mk-ground absolute inset-x-0 bottom-0 h-[30%]" />
       </div>
+
+      <motion.div style={{ opacity: fade, y: lift }} className="relative mx-auto flex max-w-[1240px] flex-col items-center text-center">
+        <motion.div {...rise(0.05)} className="mb-7 flex h-10 items-center sm:mb-8">
+          {!docked && <StepSwitcher where="hero" />}
+        </motion.div>
+
+        <motion.h1
+          {...rise(0.12)}
+          className="flex flex-col items-center text-[clamp(2.05rem,9.4vw,2.6rem)] leading-[1.02] tracking-[-0.045em] sm:text-[clamp(2.6rem,5.2vw,5.5rem)] sm:leading-[0.95] sm:tracking-[-0.05em]"
+        >
+          <ProximityWeight text="Video meetings for teams," className="font-light text-content-2" />
+          <span className="max-w-full text-balance font-semibold text-content">
+            with notes and tasks built in.
+          </span>
+        </motion.h1>
+
+        <motion.p {...rise(0.22)} className="mk-lead mt-5 max-w-[660px] text-balance sm:mt-7 sm:text-[17px]">
+          Schedule a meeting or start one now. Talk on video, share your screen and chat, then keep the notes, decisions and tasks from every call in one place for your team.
+        </motion.p>
+
+        <motion.div {...rise(0.32)} className="mt-7 w-full sm:mt-9 sm:w-auto">
+          {cta}
+        </motion.div>
+
+        <motion.p {...rise(0.4)} className="mt-5 text-[13px] text-content-3 sm:mt-6 sm:text-[13.5px]">
+          Already using Syntra?{" "}
+          <Link href="/sign-in" className="rounded-sm text-content underline decoration-[rgb(var(--mk-line)/0.3)] underline-offset-4 transition-colors hover:decoration-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+            Log in
+          </Link>
+        </motion.p>
+
+        {/* the proof: one meeting on its clock, the follow-up filling in */}
+        <motion.div {...rise(0.5)} className="mt-10 w-full max-w-[1000px] sm:mt-12">
+          <MeetingTimeline />
+        </motion.div>
+      </motion.div>
+      <span className="sr-only" aria-live="polite">
+        {step ? `Showing: ${STEPS.find((s) => s.id === step)?.label}` : ""}
+      </span>
     </section>
   );
 }
