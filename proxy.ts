@@ -20,6 +20,9 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/accept-invite(.*)",
   "/manifest.json",
+  // Crawlers fetch these without a session.
+  "/robots.txt",
+  "/sitemap.xml",
   // Exactly the room (/meeting/<id>) -- not /meetings, the signed-in ledger and records.
   "/meeting",
   "/meeting/(.*)",

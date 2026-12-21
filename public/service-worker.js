@@ -1,4 +1,4 @@
-const CACHE_NAME = "syntra-static-v2";
+const CACHE_NAME = "syntra-static-v3";
 const STATIC_ASSETS = ["/manifest.json", "/icon-192x192.png", "/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
