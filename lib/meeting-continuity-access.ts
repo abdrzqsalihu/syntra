@@ -1,8 +1,8 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import type { Database } from "./db/client";
-import { meetings, type Meeting } from "./db/schema";
+import { meetingParticipants, meetings, type Meeting } from "./db/schema";
 import { getWorkspaceMembership, type WorkspaceRole } from "./workspace-access";
 
 /**
@@ -40,6 +40,36 @@ export async function requireMeetingContext(
 
   if (meeting.createdBy !== userId) throw new MeetingAccessError("forbidden", "Not this meeting's owner");
   return { meeting, role: "creator" };
+}
+
+/**
+ * Read-only access after the meeting for people who attended it with a
+ * Syntra account but aren't in its workspace (or aren't the personal
+ * meeting's creator): role "attendee". They can open the record, read notes
+ * the visibility rules allow, and read tasks; they cannot write, manage, or
+ * reach recordings. Writes keep using requireMeetingContext.
+ */
+export type MeetingReadRole = MeetingRole | "attendee";
+
+export async function requireMeetingReadContext(
+  db: Pick<Database, "select">,
+  meetingId: string,
+  userId: string
+): Promise<{ meeting: Meeting; role: MeetingReadRole }> {
+  try {
+    return await requireMeetingContext(db, meetingId, userId);
+  } catch (e) {
+    if (!(e instanceof MeetingAccessError)) throw e;
+    const [attended] = await db
+      .select({ id: meetingParticipants.id })
+      .from(meetingParticipants)
+      .where(and(eq(meetingParticipants.meetingId, meetingId), eq(meetingParticipants.userId, userId)))
+      .limit(1);
+    if (!attended) throw e;
+    const [meeting] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
+    if (!meeting) throw e;
+    return { meeting, role: "attendee" };
+  }
 }
 
 /** Owner/admin of the workspace, or the personal meeting's own creator -- can edit/remove someone else's item. */

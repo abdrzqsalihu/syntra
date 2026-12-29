@@ -8,9 +8,13 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { createNotificationFor } from "@/lib/notify";
+import { restoreWorkspace, softDeleteWorkspace } from "@/lib/account-lifecycle";
+import { assertCanAddMember, assertCanCreateWorkspace, EntitlementError } from "@/lib/billing/entitlements";
+import { LIFECYCLE } from "@/lib/billing/plans";
 import { describeAuditEntry } from "@/lib/activity-labels";
 import { memberCanReadNotes } from "@/lib/notes-access";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
+import { displayNameOf } from "@/lib/display-name";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/client";
 import { auditLog, invitations, meetings, notes, notifications, tasks, users, workspaceMembers, workspaces } from "@/lib/db/schema";
@@ -41,15 +45,17 @@ import {
  * actual default role set) exposed it -- not a silent architecture change.
  */
 
-export type ActionErrorCode = "invalid_input" | "not_found" | "internal_error";
+export type ActionErrorCode = "invalid_input" | "not_found" | "internal_error" | "limit_reached";
 
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ActionErrorCode };
+/** `message` is set only for limit_reached: a plan limit, explained in words the UI can show as-is. */
+export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ActionErrorCode; message?: string };
 
 function err(error: ActionErrorCode): { ok: false; error: ActionErrorCode } {
   return { ok: false, error };
 }
 
-function fromCaught(e: unknown): { ok: false; error: ActionErrorCode } {
+function fromCaught(e: unknown): { ok: false; error: ActionErrorCode; message?: string } {
+  if (e instanceof EntitlementError) return { ok: false, error: "limit_reached", message: e.message };
   // A forbidden and a not-found collapse to the same client-visible code --
   // Technical Specification §API boundaries: don't let a non-member
   // enumerate which workspace ids exist by the shape of the error.
@@ -72,6 +78,7 @@ export async function createWorkspace(input: unknown): Promise<ActionResult<{ id
     const user = await requireUser();
     const parsed = createWorkspaceInput.safeParse(input);
     if (!parsed.success) return err("invalid_input");
+    await assertCanCreateWorkspace(user.id);
 
     const client = await clerkClient();
     const org = await client.organizations.createOrganization({
@@ -171,12 +178,54 @@ export async function deleteWorkspace(input: unknown): Promise<ActionResult<{ id
         if (!workspace || workspace.name !== confirmName) {
           throw new WorkspaceAccessError("not_found", "Confirmation name did not match");
         }
-        // Soft-delete only -- the background hard-delete job (Technical
-        // Specification §Infrastructure) is a later phase, not built yet.
+        // Soft delete: inaccessible at once, restorable by the owner for
+        // LIFECYCLE.workspacePurgeDays, then purged by the scheduled job
+        // (lib/account-lifecycle.ts runLifecycleSweep).
         await tx.update(workspaces).set({ deletedAt: new Date() }).where(eq(workspaces.id, workspaceId));
       }
     );
+    // Stops a Team subscription so a deleted workspace is never billed again.
+    await softDeleteWorkspace(workspaceId, user.id);
 
+    return { ok: true, data: { id: workspaceId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+/** Workspaces the caller owned and deleted, still inside the restore window. */
+export async function listDeletedWorkspaces(): Promise<ActionResult<{ id: string; name: string; deletedAt: Date; purgeAt: Date }[]>> {
+  try {
+    const user = await requireUser();
+    const rows = await db
+      .select({ id: workspaces.id, name: workspaces.name, deletedAt: workspaces.deletedAt })
+      .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+      .where(and(eq(workspaceMembers.userId, user.id), eq(workspaceMembers.role, "owner")));
+    const windowMs = LIFECYCLE.workspacePurgeDays * 86_400_000;
+    return {
+      ok: true,
+      data: rows
+        .filter((r): r is { id: string; name: string; deletedAt: Date } => !!r.deletedAt && r.deletedAt.getTime() + windowMs > Date.now())
+        .map((r) => ({ ...r, purgeAt: new Date(r.deletedAt.getTime() + windowMs) })),
+    };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+/** Owner only: bring back a deleted workspace inside the restore window. Billing is not restarted automatically. */
+export async function restoreDeletedWorkspace(workspaceId: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const user = await requireUser();
+    const [m] = await db
+      .select({ role: workspaceMembers.role })
+      .from(workspaceMembers)
+      .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, user.id)));
+    if (m?.role !== "owner") return err("not_found");
+    await assertCanCreateWorkspace(user.id);
+    if (!(await restoreWorkspace(workspaceId))) return err("not_found");
+    await db.insert(auditLog).values({ workspaceId, actorId: user.id, action: "workspace.restore", targetType: "workspace", targetId: workspaceId });
     return { ok: true, data: { id: workspaceId } };
   } catch (e) {
     return fromCaught(e);
@@ -240,6 +289,72 @@ export async function removeMember(input: unknown): Promise<ActionResult<{ userI
       }
     );
 
+    return { ok: true, data: { userId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+const workspaceIdInput = z.object({ workspaceId: z.string().min(1) });
+
+/** A member or admin leaves. The owner can't: they transfer ownership (or delete the workspace) first. */
+export async function leaveWorkspace(input: unknown): Promise<ActionResult<{ workspaceId: string }>> {
+  try {
+    const user = await requireUser();
+    const parsed = workspaceIdInput.safeParse(input);
+    if (!parsed.success) return err("invalid_input");
+    const { workspaceId } = parsed.data;
+    await performWorkspaceAction(
+      db,
+      { workspaceId, actorId: user.id, action: "member.leave", targetType: "workspace_member", targetId: user.id },
+      async (tx) => {
+        await tx.delete(workspaceMembers).where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, user.id)));
+        const client = await clerkClient();
+        await client.organizations.deleteOrganizationMembership({ organizationId: workspaceId, userId: user.id }).catch((e: { status?: number }) => {
+          if (e?.status !== 404) throw e;
+        });
+      }
+    );
+    return { ok: true, data: { workspaceId } };
+  } catch (e) {
+    return fromCaught(e);
+  }
+}
+
+const transferInput = z.object({ workspaceId: z.string().min(1), userId: z.string().min(1) });
+
+/**
+ * Owner hands the workspace to another member, who becomes owner (and its
+ * billing manager); the previous owner stays on as an admin. A Team
+ * subscription carries on unchanged, including its payment method, which
+ * the new owner can replace from the billing portal.
+ */
+export async function transferOwnership(input: unknown): Promise<ActionResult<{ userId: string }>> {
+  try {
+    const user = await requireUser();
+    const parsed = transferInput.safeParse(input);
+    if (!parsed.success) return err("invalid_input");
+    const { workspaceId, userId } = parsed.data;
+    if (userId === user.id) return err("invalid_input");
+    // The new owner needs room to own it, unless the workspace pays for itself on Team.
+    const { workspacePlan } = await import("@/lib/billing/entitlements");
+    if ((await workspacePlan(workspaceId)).plan !== "team") await assertCanCreateWorkspace(userId).catch((e) => {
+      if (e instanceof EntitlementError) throw new EntitlementError(e.code, "They already own a workspace on their plan, so they can't take this one unless it moves to Team.", e.owner);
+      throw e;
+    });
+    await performWorkspaceAction(
+      db,
+      { workspaceId, actorId: user.id, action: "workspace.transferOwnership", targetType: "workspace_member", targetId: userId },
+      async (tx) => {
+        const [target] = await tx.select().from(workspaceMembers).where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
+        if (!target) throw new WorkspaceAccessError("not_found", "Not a member of this workspace");
+        await tx.update(workspaceMembers).set({ role: "owner" }).where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
+        await tx.update(workspaceMembers).set({ role: "admin" }).where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, user.id)));
+        await tx.update(workspaces).set({ createdBy: userId }).where(eq(workspaces.id, workspaceId));
+      }
+    );
+    const [ws] = await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, workspaceId));
+    await createNotificationFor(userId, "workspace_owner_transferred", { workspaceId, workspaceName: ws?.name ?? "a workspace", fromName: displayNameOf(user) }).catch(() => {});
     return { ok: true, data: { userId } };
   } catch (e) {
     return fromCaught(e);
@@ -375,7 +490,7 @@ export async function inviteMember(
     const { workspaceId, email, role } = parsed.data;
 
     // Bounds email-sending abuse of this endpoint -- Technical Specification §Security.
-    if (!rateLimit(`invite:${workspaceId}`, 30, 60 * 60 * 1000)) return err("invalid_input");
+    if (!(await rateLimit(`invite:${workspaceId}`, 30, 60 * 60 * 1000))) return err("invalid_input");
 
     // Prevent a second active invitation for the same email -- resendInvitation
     // is the only sanctioned way to replace a still-pending one.
@@ -384,6 +499,7 @@ export async function inviteMember(
       .from(invitations)
       .where(and(eq(invitations.workspaceId, workspaceId), eq(invitations.email, email), eq(invitations.status, "pending")));
     if (existingPending) return err("invalid_input");
+    await assertCanAddMember(workspaceId);
 
     const invitationId = await performWorkspaceAction(
       db,

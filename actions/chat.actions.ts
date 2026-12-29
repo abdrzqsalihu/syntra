@@ -6,11 +6,13 @@ import { z } from "zod";
 
 import { getGuestIdentity } from "@/actions/guest.actions";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
+import { displayNameOf } from "@/lib/display-name";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, messages, notifications } from "@/lib/db/schema";
 import { requireMeetingContext } from "@/lib/meeting-continuity-access";
 import { ensureMeetingCode } from "@/lib/meeting-code";
 import { streamClient } from "@/lib/meetingAccess";
+import { pushToUser } from "@/lib/push";
 
 /**
  * In-meeting / post-call chat (Technical Specification: part of continuity,
@@ -27,7 +29,7 @@ async function resolveActor(meetingId: string): Promise<{ id: string | null; str
   const clerkUser = await currentUser();
   if (clerkUser) {
     await upsertUserFromClerk(db, clerkUser);
-    return { id: clerkUser.id, streamId: clerkUser.id, name: clerkUser.username || clerkUser.id, kind: "user" };
+    return { id: clerkUser.id, streamId: clerkUser.id, name: displayNameOf(clerkUser), kind: "user" };
   }
   const guest = await getGuestIdentity(meetingId);
   if (!guest) throw new Error("No session for this meeting");
@@ -133,7 +135,9 @@ async function notifyChatRecipients(meetingId: string, sender: { id: string | nu
     if (existing) {
       await db.update(notifications).set({ payload, createdAt: new Date() }).where(eq(notifications.id, existing.id));
     } else {
-      await db.insert(notifications).values({ userId, type: "new_message", payload });
+      const [row] = await db.insert(notifications).values({ userId, type: "new_message", payload }).returning({ id: notifications.id });
+      // Push once per unread group (the first message); later ones update the tray row silently.
+      await pushToUser(userId, { id: row?.id, type: "new_message", payload });
     }
   }
 }

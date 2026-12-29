@@ -7,8 +7,9 @@ import {
   guestMuteInMeeting,
   guestRemoveFromMeeting,
   guestRespondToJoinRequest,
+  guestStartRecording,
 } from "@/actions/guest.actions";
-import { getMyMeetingRole, muteInMeeting, removeFromMeeting, respondToJoinRequest } from "@/actions/meeting.actions";
+import { getMyMeetingRole, muteInMeeting, removeFromMeeting, respondToJoinRequest, startMeetingRecording } from "@/actions/meeting.actions";
 
 /**
  * What the room needs to know about the meeting it's in, beyond Stream state:
@@ -25,13 +26,15 @@ export type MeetingInfo = {
 
 type Moderation = {
   role: (callId: string) => Promise<{ isHost: boolean; isCohost: boolean; hostId: string | null }>;
-  respond: (callId: string, targetId: string, allow: boolean) => Promise<void>;
+  respond: (callId: string, targetId: string, allow: boolean) => Promise<{ ok: true } | { ok: false; message: string }>;
   remove: (callId: string, targetId: string) => Promise<void>;
   mute: (callId: string, targetId: string | "all") => Promise<void>;
+  /** Server-checked (role + plan allowance); returns a message instead of throwing so it reaches the toast intact. */
+  startRecording: (callId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
 };
 
-const memberModeration: Moderation = { role: getMyMeetingRole, respond: respondToJoinRequest, remove: removeFromMeeting, mute: muteInMeeting };
-const guestModeration: Moderation = { role: guestMeetingRole, respond: guestRespondToJoinRequest, remove: guestRemoveFromMeeting, mute: guestMuteInMeeting };
+const memberModeration: Moderation = { role: getMyMeetingRole, respond: respondToJoinRequest, remove: removeFromMeeting, mute: muteInMeeting, startRecording: startMeetingRecording };
+const guestModeration: Moderation = { role: guestMeetingRole, respond: guestRespondToJoinRequest, remove: guestRemoveFromMeeting, mute: guestMuteInMeeting, startRecording: guestStartRecording };
 
 const Ctx = createContext<(MeetingInfo & { moderation: Moderation; link: string }) | null>(null);
 

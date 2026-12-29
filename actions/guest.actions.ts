@@ -18,8 +18,10 @@ import {
   requestToJoinFor,
   type MeetingAccess,
   type MeetingUser,
+  startRecordingFor,
 } from "@/lib/meetingAccess";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { entitlementMessage } from "@/lib/billing/entitlements";
 import { notesStateFor, setNotesVisibilityFor } from "@/lib/notes-state";
 
 /**
@@ -54,9 +56,12 @@ export async function startGuestRequest(meetingId: string, name: string): Promis
   const trimmed = name.trim().slice(0, 60);
   if (!trimmed) throw new Error("Name is required");
 
-  // This is the one unauthenticated, no-cookie-yet write path in the app --
-  // worth a basic limit against repeated anonymous requests for one meeting.
-  if (!rateLimit(`guest-request:${meetingId}`, 20, 5 * 60 * 1000)) {
+  // This is the one unauthenticated, no-cookie-yet write path in the app.
+  // Limited per visitor (so one person spamming a link can't lock real
+  // guests out of the meeting) with a looser ceiling per meeting.
+  const ip = await clientIp();
+  const windowMs = 5 * 60 * 1000;
+  if (!(await rateLimit(`guest-request:${meetingId}:${ip}`, 10, windowMs)) || !(await rateLimit(`guest-request:${meetingId}`, 100, windowMs))) {
     throw new Error("Too many join requests for this meeting. Try again shortly.");
   }
 
@@ -115,6 +120,17 @@ export async function guestRemoveFromMeeting(meetingId: string, targetId: string
   const guest = await readGuest(meetingId);
   if (!guest) throw new Error("No guest session for this meeting");
   return removeFromMeetingFor(guest, meetingId, targetId);
+}
+
+export async function guestStartRecording(meetingId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const guest = await readGuest(meetingId);
+  if (!guest) return { ok: false, message: "No guest session for this meeting" };
+  try {
+    await startRecordingFor(guest, meetingId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: entitlementMessage(e) ?? (e instanceof Error ? e.message : "Couldn't start recording") };
+  }
 }
 
 export async function guestMuteInMeeting(meetingId: string, targetId: string | "all") {

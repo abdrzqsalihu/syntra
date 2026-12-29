@@ -7,8 +7,8 @@ import { z } from "zod";
 import { createNotificationFor, createNotificationsForOtherMembers } from "@/lib/notify";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
-import { meetings, notes, users } from "@/lib/db/schema";
-import { canManageOthers, MeetingAccessError, requireMeetingContext } from "@/lib/meeting-continuity-access";
+import { notes, users } from "@/lib/db/schema";
+import { canManageOthers, MeetingAccessError, requireMeetingContext, requireMeetingReadContext } from "@/lib/meeting-continuity-access";
 import { memberCanReadNotes } from "@/lib/notes-access";
 import { notesStateFor, setNotesVisibilityFor, type NotesState } from "@/lib/notes-state";
 
@@ -119,7 +119,7 @@ export async function listMeetingNotes(
 ): Promise<ActionResult<{ id: string; type: "note" | "decision"; body: string; authorName: string; authorId: string; createdAt: Date }[]>> {
   try {
     const user = await requireUser();
-    const { meeting } = await requireMeetingContext(db, meetingId, user.id);
+    const { meeting } = await requireMeetingReadContext(db, meetingId, user.id);
     if (!memberCanReadNotes(meeting, user.id)) return err("not_found");
 
     const rows = await db

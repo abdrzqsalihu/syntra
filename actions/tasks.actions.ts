@@ -8,7 +8,7 @@ import { createNotificationFor } from "@/lib/notify";
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { tasks, users, workspaceMembers } from "@/lib/db/schema";
-import { canManageOthers, MeetingAccessError, requireMeetingContext } from "@/lib/meeting-continuity-access";
+import { canManageOthers, MeetingAccessError, requireMeetingContext, requireMeetingReadContext } from "@/lib/meeting-continuity-access";
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: "invalid_input" | "not_found" | "internal_error" };
 
@@ -44,9 +44,10 @@ export async function createTask(input: unknown): Promise<ActionResult<{ id: str
     const { meetingId, title, assigneeId, dueAt } = parsed.data;
 
     const { meeting } = await requireMeetingContext(db, meetingId, user.id);
-    if (!meeting.workspaceId) return err("invalid_input"); // tasks are a workspace feature -- Technical Specification §Database
+    // Personal meetings have personal tasks: workspace-less, always the creator's own.
+    if (!meeting.workspaceId && assigneeId && assigneeId !== user.id) return err("invalid_input");
 
-    if (assigneeId) {
+    if (assigneeId && meeting.workspaceId) {
       const [assigneeMembership] = await db
         .select()
         .from(workspaceMembers)
@@ -60,7 +61,7 @@ export async function createTask(input: unknown): Promise<ActionResult<{ id: str
         workspaceId: meeting.workspaceId,
         meetingId,
         title,
-        assigneeId: assigneeId ?? null,
+        assigneeId: meeting.workspaceId ? (assigneeId ?? null) : user.id,
         dueAt: dueAt ? new Date(dueAt) : null,
         createdBy: user.id,
       })
@@ -97,6 +98,11 @@ export async function updateTaskStatus(input: unknown): Promise<ActionResult<{ i
       .set({ status, completedAt: status === "done" ? new Date() : null })
       .where(eq(tasks.id, taskId));
 
+    // Tell whoever created it when someone else closes or reopens it.
+    if (task.createdBy !== user.id && task.status !== status) {
+      await createNotificationFor(task.createdBy, "task_updated", { taskId, title: task.title, status, meetingId: task.meetingId, workspaceId: task.workspaceId });
+    }
+
     return { ok: true, data: { id: taskId } };
   } catch (e) {
     return fromCaught(e);
@@ -128,7 +134,7 @@ export async function listMeetingTasks(meetingId: string): Promise<
 > {
   try {
     const user = await requireUser();
-    await requireMeetingContext(db, meetingId, user.id);
+    await requireMeetingReadContext(db, meetingId, user.id);
 
     const rows = await db
       .select({

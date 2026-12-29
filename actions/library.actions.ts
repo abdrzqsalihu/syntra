@@ -1,10 +1,11 @@
 "use server";
 
 import { currentUser } from "@clerk/nextjs/server";
-import { and, asc, count, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { memberCanReadNotes } from "@/lib/notes-access";
+import { playbackUrlFor } from "@/lib/recording-access";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, notes, recordings, tasks, workspaceMembers, workspaces } from "@/lib/db/schema";
 
@@ -76,9 +77,12 @@ async function myWorkspaces(userId: string) {
     .where(and(eq(workspaceMembers.userId, userId), isNull(workspaces.deletedAt)));
 }
 
-function visibleMeetings(userId: string, workspaceIds: string[]) {
+function visibleMeetings(userId: string, workspaceIds: string[], includeAttended = false) {
   const personal = and(isNull(meetings.workspaceId), eq(meetings.createdBy, userId));
-  return workspaceIds.length > 0 ? or(personal, inArray(meetings.workspaceId, workspaceIds)) : personal;
+  // Meetings attended with a Syntra account, outside one's own workspaces (read-only "attendee" access).
+  const attended = sql`${meetings.id} IN (SELECT meeting_id FROM meeting_participants WHERE user_id = ${userId})`;
+  const own = workspaceIds.length > 0 ? or(personal, inArray(meetings.workspaceId, workspaceIds)) : personal;
+  return includeAttended ? or(own, attended) : own;
 }
 
 function countMap(rows: { meetingId: string | null; n: number }[]) {
@@ -110,7 +114,7 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
         notesAccess: meetings.notesAccess,
       })
       .from(meetings)
-      .where(and(eq(meetings.isPersonalRoom, false), visibleMeetings(user.id, spaces.map((w) => w.id))))
+      .where(and(eq(meetings.isPersonalRoom, false), visibleMeetings(user.id, spaces.map((w) => w.id), true)))
       .orderBy(desc(meetings.createdAt))
       .limit(500);
 
@@ -129,7 +133,7 @@ export async function listMyMeetings(): Promise<ActionResult<MyMeeting[]>> {
       db
         .select({ meetingId: recordings.meetingId, n: count() })
         .from(recordings)
-        .where(and(inArray(recordings.meetingId, ids), ne(recordings.status, "failed")))
+        .where(and(inArray(recordings.meetingId, ids), ne(recordings.status, "failed"), isNull(recordings.deletedAt)))
         .groupBy(recordings.meetingId),
       db
         .select({ meetingId: notes.meetingId, n: count() })
@@ -205,13 +209,14 @@ export async function listMyRecordings(): Promise<ActionResult<MyRecording[]>> {
       })
       .from(recordings)
       .innerJoin(meetings, eq(meetings.id, recordings.meetingId))
-      .where(visibleMeetings(user.id, spaces.map((w) => w.id)))
+      .where(and(visibleMeetings(user.id, spaces.map((w) => w.id)), isNull(recordings.deletedAt)))
       .orderBy(desc(recordings.createdAt))
       .limit(300);
 
     return {
       ok: true,
-      data: rows.map((r) => ({ ...r, workspaceName: r.workspaceId ? nameOf.get(r.workspaceId) ?? null : null })),
+      // url is the Syntra playback path (access-checked, fresh Stream URL), never the stored Stream link.
+      data: rows.map((r) => ({ ...r, url: playbackUrlFor(r), workspaceName: r.workspaceId ? nameOf.get(r.workspaceId) ?? null : null })),
     };
   } catch (e) {
     console.error(e);
@@ -224,8 +229,8 @@ export async function listMyOpenTasks(): Promise<ActionResult<MyTask[]>> {
   try {
     const user = await requireUser();
     const spaces = await myWorkspaces(user.id);
-    if (spaces.length === 0) return { ok: true, data: [] };
     const nameOf = new Map(spaces.map((w) => [w.id, w.name]));
+    const scope = spaces.length ? or(isNull(tasks.workspaceId), inArray(tasks.workspaceId, spaces.map((w) => w.id))) : isNull(tasks.workspaceId);
 
     const rows = await db
       .select({
@@ -242,7 +247,7 @@ export async function listMyOpenTasks(): Promise<ActionResult<MyTask[]>> {
         and(
           eq(tasks.assigneeId, user.id),
           eq(tasks.status, "open"),
-          inArray(tasks.workspaceId, spaces.map((w) => w.id))
+          scope
         )
       )
       .orderBy(asc(tasks.dueAt), desc(tasks.createdAt))
@@ -256,7 +261,7 @@ export async function listMyOpenTasks(): Promise<ActionResult<MyTask[]>> {
         dueAt: r.dueAt,
         meetingId: r.meetingId,
         meetingTitle: r.meetingTitle,
-        workspaceName: nameOf.get(r.workspaceId) ?? "",
+        workspaceName: r.workspaceId ? (nameOf.get(r.workspaceId) ?? "") : "Personal",
       })),
     };
   } catch (e) {

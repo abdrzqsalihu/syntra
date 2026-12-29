@@ -20,6 +20,8 @@ export const workspaces = pgTable("workspaces", {
   // Soft-delete marker; a background job hard-deletes after a 30-day grace period
   // (Technical Specification, Database and Security sections).
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  // Platform admin suspension: members lose access until restored.
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
 });
 
 /**

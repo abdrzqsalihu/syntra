@@ -1,14 +1,15 @@
 "use server";
 
 import { currentUser } from "@clerk/nextjs/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { guests, meetingParticipants, recordings, users, workspaces } from "@/lib/db/schema";
-import { MeetingAccessError, requireMeetingContext, type MeetingRole } from "@/lib/meeting-continuity-access";
+import { MeetingAccessError, requireMeetingContext, requireMeetingReadContext, type MeetingReadRole } from "@/lib/meeting-continuity-access";
 import { streamClient } from "@/lib/meetingAccess";
 import { ensureMeetingCode } from "@/lib/meeting-code";
+import { playbackUrlFor } from "@/lib/recording-access";
 
 async function requireUser() {
   const u = await currentUser();
@@ -22,6 +23,8 @@ export type MeetingDetail = {
   title: string;
   createdAt: Date;
   scheduledAt: Date | null;
+  /** Planned length, for scheduled meetings. */
+  durationMinutes: number;
   startedAt: Date | null;
   endedAt: Date | null;
   cancelledAt: Date | null;
@@ -30,7 +33,7 @@ export type MeetingDetail = {
   createdBy: string;
   /** Short public code for the meeting link. */
   code: string;
-  role: MeetingRole;
+  role: MeetingReadRole;
   participants: { name: string; role: string; joinedAt: Date; leftAt: Date | null; image: string | null; isGuest: boolean }[];
   recordings: { id: string; url: string | null; status: string; durationS: number | null; createdAt: Date }[];
 };
@@ -40,7 +43,7 @@ export async function getMeetingDetail(
 ): Promise<{ ok: true; data: MeetingDetail } | { ok: false; error: "not_found" | "internal_error" }> {
   try {
     const user = await requireUser();
-    const { meeting, role } = await requireMeetingContext(db, meetingId, user.id);
+    const { meeting, role } = await requireMeetingReadContext(db, meetingId, user.id);
 
     const participantRows = await db
       .select({
@@ -65,7 +68,8 @@ export async function getMeetingDetail(
         createdAt: recordings.createdAt,
       })
       .from(recordings)
-      .where(eq(recordings.meetingId, meetingId));
+      // Attendees without workspace access don't get recordings; deleted (retention) ones are gone for everyone.
+      .where(and(eq(recordings.meetingId, meetingId), isNull(recordings.deletedAt), role === "attendee" ? sql`false` : undefined));
 
     const [workspace] = meeting.workspaceId
       ? await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, meeting.workspaceId))
@@ -78,6 +82,7 @@ export async function getMeetingDetail(
         title: meeting.title,
         createdAt: meeting.createdAt,
         scheduledAt: meeting.scheduledAt,
+        durationMinutes: meeting.durationMinutes,
         startedAt: meeting.startedAt,
         endedAt: meeting.endedAt,
         cancelledAt: meeting.cancelledAt,
@@ -94,7 +99,8 @@ export async function getMeetingDetail(
           image: p.userImage ?? null,
           isGuest: !p.userName && !!p.guestName,
         })),
-        recordings: recordingRows,
+        // Playback goes through /api/recordings/<id>/play, never the stored Stream link.
+        recordings: recordingRows.map((r) => ({ ...r, url: playbackUrlFor(r) })),
       },
     };
   } catch (e) {

@@ -1,10 +1,13 @@
 "use client";
 
-import { History, PenLine, TriangleAlert } from "lucide-react";
+import { Download, History, PenLine, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { getWorkspaceEntitlements } from "@/actions/billing.actions";
 import { deleteWorkspace, updateWorkspace } from "@/actions/workspace.actions";
+import BillingPanel from "@/components/billing/BillingPanel";
+import ExportButton from "@/components/settings/ExportButton";
 import PageSkeleton from "@/components/paper/PageSkeleton";
 import { useShell } from "@/components/shell/ShellProvider";
 import { Empty, Panel, PanelHeader } from "@/components/ui/bits";
@@ -15,7 +18,38 @@ import { clock, dayWord, isSameDay } from "@/lib/format";
 import { useEntrance } from "@/lib/motion";
 import { useNow } from "@/lib/useNow";
 
-/** Workspace settings: name, the audit log, and deletion behind a typed confirmation. */
+/** Owner only: the workspace as a ZIP, when its plan includes export. */
+function WorkspaceExportPanel({ id, name }: { id: string; name: string }) {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    getWorkspaceEntitlements(id)
+      .then((e) => setAllowed(e.export))
+      .catch(() => setAllowed(false));
+  }, [id]);
+  return (
+    <Panel data-enter id="export">
+      <PanelHeader icon={<Download />} title="Export workspace" subtitle="Everything members can see, for your records or to move elsewhere" />
+      <div className="flex flex-col gap-2 px-5 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-[52ch] text-[12.5px] leading-relaxed text-content-3">
+            A ZIP of {name || "this workspace"}&apos;s meetings, notes and decisions (respecting note visibility), tasks, chat and attendance as CSV and JSON. Recordings are listed, not included. Each export is recorded in the audit log.
+          </p>
+          {allowed && <ExportButton href={`/api/workspaces/${id}/export`} fallbackName="syntra-workspace-export.zip" />}
+        </div>
+        {allowed === false && (
+          <p className="text-[12.5px] text-content-3">
+            Export is part of Pro and Team.{" "}
+            <a href="#billing" className="font-semibold text-content-2 hover:text-content">
+              See this workspace&apos;s plan
+            </a>
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** Workspace settings: name, plan, export, the audit log, and deletion behind a typed confirmation. */
 export default function WorkspaceSettings({
   id,
   name: initialName,
@@ -75,7 +109,7 @@ export default function WorkspaceSettings({
   const entries = showAll ? audit : audit.slice(0, 12);
 
   return (
-    <div ref={scope} className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
+    <div ref={scope} className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
       <div className="flex flex-col gap-3">
         <Panel data-enter>
           <PanelHeader icon={<PenLine />} title="General" subtitle={canEdit ? "How the workspace appears to members and in invitations" : "Only owners and admins can change this"} />
@@ -92,12 +126,16 @@ export default function WorkspaceSettings({
           </form>
         </Panel>
 
+        {canEdit && <BillingPanel owner={{ type: "workspace", id }} canManage={role === "owner"} />}
+
+        {role === "owner" && <WorkspaceExportPanel id={id} name={saved} />}
+
         {role === "owner" && (
           <Panel data-enter className="border-danger/30">
             <PanelHeader
               icon={<TriangleAlert />}
               title={<span className="text-danger">Delete workspace</span>}
-              subtitle="Everyone loses access immediately, with its records, recordings and tasks."
+              subtitle="Everyone loses access immediately and upcoming meetings are cancelled (invitees are told). You can restore it from Workspaces for 30 days; after that its records, recordings and tasks are permanently deleted."
             />
             <div className="flex flex-wrap items-end gap-3 px-5 pb-5">
               <label className="min-w-[14rem] flex-1">

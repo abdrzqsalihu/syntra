@@ -14,7 +14,6 @@ import { useToast } from "@/hooks/use-toast";
 import { timecode } from "@/lib/format";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
 import { useNow } from "@/lib/useNow";
-import { cn } from "@/lib/utils";
 
 import {
   CamKey,

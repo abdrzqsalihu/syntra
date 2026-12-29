@@ -58,6 +58,11 @@ export const meetings = pgTable(
     notesVisibility: text("notes_visibility").$type<"everyone" | "selected" | "host">().notNull().default("everyone"),
     // Stream user ids (Clerk ids for members, guest ids for guests) allowed when notesVisibility = "selected".
     notesAccess: jsonb("notes_access").$type<string[]>().notNull().default([]),
+    // Planned length, for calendar events and invitations.
+    durationMinutes: integer("duration_minutes").notNull().default(30),
+    // iCalendar SEQUENCE: bumped on every reschedule/cancel so calendar apps
+    // replace the earlier invitation instead of adding a second event.
+    calendarSequence: integer("calendar_sequence").notNull().default(0),
   },
   (t) => [
     index("meetings_workspace_id_idx").on(t.workspaceId),
@@ -70,6 +75,8 @@ export const meetings = pgTable(
 /**
  * Historical record of who attended a meeting, independent of *current*
  * workspace membership. Written only from Stream webhooks, never polled.
+ * Exactly one of userId (a Clerk account) or guestId (an account-free guest)
+ * is set; joinedAt is the first join, leftAt the latest leave.
  */
 export const meetingParticipants = pgTable(
   "meeting_participants",
@@ -87,6 +94,10 @@ export const meetingParticipants = pgTable(
   (t) => [
     index("meeting_participants_meeting_id_idx").on(t.meetingId),
     index("meeting_participants_user_id_idx").on(t.userId),
+    // One attendance row per person per meeting: a rejoin reopens the row
+    // (leftAt back to null) instead of stacking a duplicate.
+    uniqueIndex("meeting_participants_meeting_user_idx").on(t.meetingId, t.userId).where(sql`${t.userId} IS NOT NULL`),
+    uniqueIndex("meeting_participants_meeting_guest_idx").on(t.meetingId, t.guestId).where(sql`${t.guestId} IS NOT NULL`),
     // Exactly one of userId / guestId is set -- never both, never neither.
     check(
       "meeting_participants_exactly_one_identity",
@@ -128,6 +139,9 @@ export const recordings = pgTable(
     status: recordingStatusEnum("status").notNull().default("processing"),
     readyAt: timestamp("ready_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Set when the file was removed (retention, account or workspace deletion).
+    // The row stays so history shows a recording existed.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     index("recordings_meeting_id_idx").on(t.meetingId),

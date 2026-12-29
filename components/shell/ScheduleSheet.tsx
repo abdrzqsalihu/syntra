@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, CalendarCheck2, CalendarDays, Check, Clock3, Copy } from "lucide-react";
+import { ArrowRight, CalendarCheck2, CalendarDays, Check, Clock3, Copy, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { getMyBusyTimes } from "@/actions/calendar.actions";
 import { createMeeting } from "@/actions/meeting.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,8 @@ import { useShell } from "./ShellProvider";
 import { WorkspaceGlyph } from "@/components/ui/bits";
 
 const PERSONAL = "__personal";
+const DURATIONS = [15, 30, 45, 60, 90, 120];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SLOTS = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30"];
 
 function Label({ children }: { children: React.ReactNode }) {
@@ -39,6 +42,10 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [where, setWhere] = useState<string>(PERSONAL);
+  const [minutes, setMinutes] = useState("30");
+  const [guests, setGuests] = useState<string[]>([]);
+  const [guestDraft, setGuestDraft] = useState("");
+  const [busyRanges, setBusyRanges] = useState<{ start: number; end: number }[]>([]);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ id: string; code: string; when: Date; title: string } | null>(null);
   const done = useRef<HTMLDivElement>(null);
@@ -52,6 +59,9 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
     setDate(toDateInput(d));
     setTime(toTimeInput(d));
     setWhere(workspaceId ?? PERSONAL);
+    setMinutes("30");
+    setGuests([]);
+    setGuestDraft("");
     setCreated(null);
     setBusy(false);
   }, [open, workspaceId]);
@@ -60,10 +70,34 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
     if (created && done.current && !prefersReducedMotion()) gsap.fromTo(done.current.querySelectorAll("[data-step]"), { y: 12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: dur.md, stagger: 0.06, ease: ease.enter });
   }, [created]);
 
+  // Free/busy from a connected calendar (times only, never event details): busy slots are marked, still pickable.
+  useEffect(() => {
+    if (!open || !date) return;
+    const dayStart = fromInputs(date, "00:00");
+    if (!dayStart) return;
+    let live = true;
+    getMyBusyTimes(dayStart.toISOString(), new Date(dayStart.getTime() + 86_400_000).toISOString())
+      .then((rs) => live && setBusyRanges(rs.map((r) => ({ start: +new Date(r.start), end: +new Date(r.end) }))))
+      .catch(() => live && setBusyRanges([]));
+    return () => {
+      live = false;
+    };
+  }, [open, date]);
+
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => new Date(startOfDay(new Date()).getTime() + i * 86_400_000)), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const when = useMemo(() => fromInputs(date, time), [date, time]);
   const inPast = when ? when.getTime() < Date.now() - 60_000 : false;
   const wsName = where === PERSONAL ? "Personal" : workspaces.find((w) => w.id === where)?.name ?? "Workspace";
+
+  /** Commits typed addresses (comma, space or Enter separated); returns the full list. */
+  const commitGuests = (raw = guestDraft) => {
+    const parts = raw.split(/[\s,;]+/).map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const valid = parts.filter((p) => EMAIL.test(p));
+    const next = [...new Set([...guests, ...valid])].slice(0, 50);
+    setGuests(next);
+    setGuestDraft(parts.filter((p) => !EMAIL.test(p)).join(" "));
+    return next;
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,7 +105,14 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
     setBusy(true);
     try {
       const finalTitle = title.trim() || "Untitled meeting";
-      const { id, code } = await createMeeting({ description: finalTitle, startsAt: when.toISOString(), workspaceId: where === PERSONAL ? undefined : where });
+      const invitees = commitGuests();
+      const { id, code } = await createMeeting({
+        description: finalTitle,
+        startsAt: when.toISOString(),
+        workspaceId: where === PERSONAL ? undefined : where,
+        durationMinutes: Number(minutes),
+        invitees,
+      });
       setCreated({ id, code, when, title: finalTitle });
     } catch (err) {
       console.error(err);
@@ -146,14 +187,17 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
                     const slot = fromInputs(date, t);
                     const past = slot ? slot.getTime() < Date.now() : false;
                     const sel = time === t;
+                    const busySlot = slot ? busyRanges.some((b) => slot.getTime() < b.end && slot.getTime() + Number(minutes) * 60_000 > b.start) : false;
                     return (
                       <button
                         key={t}
                         type="button"
                         disabled={past}
                         onClick={() => setTime(t)}
+                        title={busySlot ? "You have something in your calendar then" : undefined}
                         className={cn(
                           "h-10 rounded-xl font-mono text-[12.5px] font-medium transition-colors disabled:opacity-30",
+                          busySlot && !sel && "line-through decoration-content-3/60",
                           sel ? "bg-content text-canvas" : "bg-sunken text-content-2 ring-1 ring-inset ring-hairline hover:text-content hover:ring-hairline-strong"
                         )}
                       >
@@ -162,6 +206,56 @@ export default function ScheduleSheet({ open, onOpenChange }: { open: boolean; o
                     );
                   })}
                 </div>
+              </div>
+
+              <div>
+                <Label>Length</Label>
+                <Select value={minutes} onValueChange={setMinutes}>
+                  <SelectTrigger aria-label="Length">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DURATIONS.map((d) => (
+                      <SelectItem key={d} value={String(d)}>
+                        {d < 60 ? `${d} minutes` : d === 60 ? "1 hour" : `${d / 60} hours`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label>Invite people (optional)</Label>
+                {guests.length > 0 && (
+                  <ul className="mb-2 flex flex-wrap gap-1.5">
+                    {guests.map((g) => (
+                      <li key={g} className="flex h-7 items-center gap-1 rounded-full bg-sunken pl-3 pr-1 text-[12px] text-content ring-1 ring-inset ring-hairline">
+                        {g}
+                        <button type="button" aria-label={`Remove ${g}`} onClick={() => setGuests(guests.filter((x) => x !== g))} className="grid h-5 w-5 place-items-center rounded-full text-content-3 hover:text-content">
+                          <X className="h-3 w-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Input
+                  value={guestDraft}
+                  onChange={(e) => (/[,;\s]$/.test(e.target.value) ? commitGuests(e.target.value) : setGuestDraft(e.target.value))}
+                  onKeyDown={(e) => {
+                    // Enter adds the address; it never schedules the meeting from here.
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (guestDraft.trim()) commitGuests();
+                    }
+                  }}
+                  onBlur={() => guestDraft.trim() && commitGuests()}
+                  placeholder="name@company.com"
+                  type="text"
+                  inputMode="email"
+                  autoComplete="off"
+                  aria-label="Invite by email"
+                />
+                <p className="mt-1.5 text-[12px] text-content-3">They get an email with a calendar invitation. People with a Syntra account in this workspace skip the waiting room.</p>
               </div>
 
               <div>

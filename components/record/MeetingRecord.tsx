@@ -29,6 +29,7 @@ import { getMeetingDetail, reconcileRecordings, type MeetingDetail } from "@/act
 import { createNote, deleteNote, getNotesState, setNotesVisibility, type NotesState } from "@/actions/notes.actions";
 
 import NotesAccess from "./NotesAccess";
+import RescheduleDialog from "./RescheduleDialog";
 import { createTask, deleteTask, listMeetingTasks, updateTaskStatus } from "@/actions/tasks.actions";
 import PageSkeleton from "@/components/paper/PageSkeleton";
 import { WorkspaceGlyph } from "@/components/ui/bits";
@@ -119,6 +120,7 @@ export default function MeetingRecord({
   const [tab, setTab] = useState<Tab>("decisions");
   const [checking, setChecking] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const fresh = useRef<Set<string>>(new Set());
   const copyBtn = useRef<HTMLButtonElement>(null);
@@ -127,7 +129,6 @@ export default function MeetingRecord({
   const scope = useEntrance<HTMLDivElement>([meeting.id, !!now]);
 
   const status = deriveMeetingStatus(meeting);
-  const isWorkspace = !!meeting.workspaceId;
   const canManage = meeting.role === "owner" || meeting.role === "admin" || meeting.role === "creator";
   const canRemove = (authorId: string) => canManage || authorId === meId;
   const canCancel = status === "scheduled" && (meeting.createdBy === meId || canManage);
@@ -246,14 +247,23 @@ export default function MeetingRecord({
   if (!now) return <PageSkeleton wide />;
 
   const anchorDate = meeting.startedAt ?? meeting.scheduledAt ?? meeting.createdAt;
-  const length = meeting.startedAt ? (meeting.endedAt ? span(meeting.startedAt, meeting.endedAt) : status === "live" ? timecode((now.getTime() - +new Date(meeting.startedAt)) / 1000) : null) : null;
+  const planned = meeting.durationMinutes < 60 ? `${meeting.durationMinutes} min planned` : `${Math.round((meeting.durationMinutes / 60) * 10) / 10} h planned`;
+  const length = meeting.startedAt
+    ? meeting.endedAt
+      ? span(meeting.startedAt, meeting.endedAt)
+      : status === "live"
+        ? timecode((now.getTime() - +new Date(meeting.startedAt)) / 1000)
+        : null
+    : status === "scheduled"
+      ? planned
+      : null;
   const url = meetingUrl(meeting.code);
   const people = [...meeting.participants].sort((a, b) => +new Date(a.joinedAt) - +new Date(b.joinedAt));
 
   const tabs: { id: Tab; label: string; count: number; icon: typeof Gavel }[] = [
     { id: "decisions", label: "Decisions", count: decisions.length, icon: Gavel },
     { id: "notes", label: "Notes", count: plainNotes.length, icon: NotebookPen },
-    ...(isWorkspace ? [{ id: "tasks" as const, label: "Tasks", count: openTasks, icon: ListTodo }] : []),
+    { id: "tasks" as const, label: "Tasks", count: openTasks, icon: ListTodo },
   ];
 
   return (
@@ -316,6 +326,9 @@ export default function MeetingRecord({
               )}
               {canCancel && (
                 <>
+                  <DropdownMenuItem onSelect={() => setRescheduleOpen(true)}>
+                    <CalendarDays /> Reschedule or invite…
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem tone="danger" onSelect={() => setCancelOpen(true)}>
                     <X /> Cancel meeting…
@@ -327,7 +340,7 @@ export default function MeetingRecord({
         </div>
       </header>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* ——— main ——— */}
         <div className="flex min-w-0 flex-col gap-3">
           <Hero meeting={meeting} status={status} now={now} checking={checking} onCheck={checkRecordings} />
@@ -417,8 +430,8 @@ export default function MeetingRecord({
                 </div>
               )}
 
-              {tab === "tasks" && isWorkspace && (
-                <TaskList meetingId={meeting.id} tasks={tasks} setTasks={setTasks} members={initial.members} canRemove={canRemove} meId={meId} reload={reloadContinuity} fresh={fresh} disabled={status === "cancelled"} now={now} />
+              {tab === "tasks" && (
+                <TaskList meetingId={meeting.id} tasks={tasks} setTasks={setTasks} members={initial.members} canRemove={canRemove} meId={meId} reload={reloadContinuity} fresh={fresh} disabled={status === "cancelled" || meeting.role === "attendee"} now={now} />
               )}
             </div>
           </Panel>
@@ -475,7 +488,7 @@ export default function MeetingRecord({
                 { icon: CalendarDays, k: "Date", v: longDate(anchorDate) },
                 { icon: Clock3, k: status === "live" ? "Running" : "Length", v: length ?? "—" },
                 { icon: Clapperboard, k: "Recordings", v: String(meeting.recordings.length) },
-                { icon: CheckCircle2, k: "Open tasks", v: isWorkspace ? String(openTasks) : "—" },
+                { icon: CheckCircle2, k: "Open tasks", v: String(openTasks) },
               ].map((r) => (
                 <div key={r.k} className="flex gap-2.5">
                   <r.icon className="mt-0.5 h-4 w-4 shrink-0 text-content-3" strokeWidth={1.8} />
@@ -490,12 +503,14 @@ export default function MeetingRecord({
         </div>
       </div>
 
+      <RescheduleDialog open={rescheduleOpen} onOpenChange={setRescheduleOpen} meeting={meeting} onSaved={() => void reloadMeeting()} />
+
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cancel this meeting?</DialogTitle>
             <DialogDescription>
-              <span className="font-semibold text-content">{meeting.title}</span> will be marked cancelled and reminders stop. Its notes stay.
+              <span className="font-semibold text-content">{meeting.title}</span> will be marked cancelled and reminders stop. Invitees are told. Its notes stay.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -36,6 +36,34 @@
       "when": 1797427565516,
       "tag": "0004_meeting_codes_notes_access",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798373070499,
+      "tag": "0005_security_correctness",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798374470925,
+      "tag": "0006_launch",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798383191914,
+      "tag": "0007_owner_transfer_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798401226810,
+      "tag": "0008_billing_bachs_scheduled_jobs",
+      "breakpoints": true
     }
   ]
 }

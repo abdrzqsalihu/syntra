@@ -11,6 +11,7 @@ import {
 } from "@/actions/notifications.actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { clock, dayWord, isSameDay } from "@/lib/format";
+import { notificationText, notificationUrl } from "@/lib/notification-text";
 import { cn } from "@/lib/utils";
 
 type Notification = {
@@ -54,7 +55,7 @@ function sentence(n: Notification): ReactNode {
       );
     }
     default:
-      return n.type;
+      return notificationText(n.type, p);
   }
 }
 
@@ -86,7 +87,7 @@ function urlFor(n: Notification): string | null {
     case "new_message":
       return typeof p.meetingId === "string" ? `/meetings/${p.meetingId}#chat` : null;
     default:
-      return null;
+      return notificationUrl(n.type, p);
   }
 }
 

@@ -5,6 +5,8 @@ import { Bell, Keyboard, LogOut, Palette, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { setMeetingEmailsEnabled } from "@/actions/user-preferences.actions";
+import BillingPanel from "@/components/billing/BillingPanel";
+import { CalendarPanel, DataPanel, PushPanel } from "@/components/settings/SettingsExtras";
 import { THEME_LABEL, useTheme, type ThemeChoice } from "@/components/shell/theme";
 import { Kbd, PageHeader, Panel, PanelHeader } from "@/components/ui/bits";
 import { Button } from "@/components/ui/button";
@@ -116,9 +118,9 @@ export default function SettingsView({ initialEmails }: { initialEmails: boolean
 
   return (
     <div ref={scope} className="mx-auto flex w-full max-w-[1480px] flex-col gap-5">
-      <PageHeader title="Settings" subtitle="Appearance, notifications and your account." />
+      <PageHeader title="Settings" subtitle="Appearance, plan, notifications and your account." />
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="flex min-w-0 flex-col gap-3">
           <Panel data-enter>
             <PanelHeader icon={<Palette />} title="Appearance" subtitle="Meetings are always dark; choose how the rest of Syntra looks" />
@@ -136,6 +138,8 @@ export default function SettingsView({ initialEmails }: { initialEmails: boolean
               ))}
             </div>
           </Panel>
+
+          <BillingPanel owner={{ type: "user" }} />
 
           <Panel data-enter id="account">
             <PanelHeader icon={<UserRound />} title="Account" subtitle="Name, photo, email addresses, password and devices" />
@@ -171,6 +175,10 @@ export default function SettingsView({ initialEmails }: { initialEmails: boolean
               <Switch checked={emails} onCheckedChange={toggleEmails} aria-label="Meeting emails" className="mt-0.5" />
             </label>
           </Panel>
+
+          <PushPanel />
+          <CalendarPanel />
+          <DataPanel />
 
           <Panel data-enter>
             <PanelHeader icon={<Keyboard />} title="Keyboard shortcuts" subtitle="On Windows and Linux, use Ctrl for ⌘" />

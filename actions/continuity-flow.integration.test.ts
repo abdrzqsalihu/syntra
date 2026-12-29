@@ -10,6 +10,7 @@ import {
   messages,
   notes,
   notifications,
+  rateLimits,
   recordings,
   tasks,
   users,
@@ -143,6 +144,7 @@ afterAll(async () => {
   await db.delete(guests).where(eq(guests.name, "unused")); // no guest rows created in this file; kept for symmetry
   await db.delete(auditLog).where(eq(auditLog.workspaceId, workspaceId));
   await db.delete(auditLog).where(eq(auditLog.workspaceId, workspaceIdForInvite));
+  await db.delete(rateLimits).where(eq(rateLimits.key, `invite:${workspaceIdForInvite}`));
   await db.delete(meetings).where(eq(meetings.id, meetingId));
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId));
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceIdForInvite));

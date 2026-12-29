@@ -65,7 +65,7 @@ export function dateline(d: Date | string): string {
   return `${String(x.getDate()).padStart(2, "0")}.${String(x.getMonth() + 1).padStart(2, "0")}.${x.getFullYear()}`;
 }
 
-/** Duration between two instants as "1h 05m" / "42m" / "<1m". */
+/** Duration between two instants as "1h 05m" / "42m" / "<1m" / "0m". */
 export function span(from: Date | string, to: Date | string): string {
   const ms = Math.max(0, toDate(to).getTime() - toDate(from).getTime());
   return durationWords(Math.round(ms / 1000));
@@ -73,6 +73,7 @@ export function span(from: Date | string, to: Date | string): string {
 
 export function durationWords(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
+  if (totalSeconds <= 0) return "0m";
   if (m < 1) return "<1m";
   const h = Math.floor(m / 60);
   return h > 0 ? `${h}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`;

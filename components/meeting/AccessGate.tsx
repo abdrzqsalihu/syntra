@@ -151,6 +151,28 @@ export default function AccessGate({
       </JoinScreen>
     );
 
+  if (access.status === "cancelled")
+    return (
+      <JoinScreen
+        stateKey="cancelled"
+        label={access.title}
+        homeHref={homeHref}
+        tone="stop"
+        status="Meeting cancelled"
+        title={access.title}
+        body={
+          access.isHost ? (
+            <>You cancelled this meeting, so nobody can join it. Schedule a new one to meet again.</>
+          ) : (
+            <>{access.hostName} cancelled this meeting, so it can&apos;t be joined. If you still need to meet, ask them for a new link.</>
+          )
+        }
+        link={link}
+      >
+        <HomeLink href={homeHref}>{homeWord}</HomeLink>
+      </JoinScreen>
+    );
+
   if (access.status === "denied")
     return (
       <JoinScreen

@@ -47,7 +47,15 @@ export default function KnockBanner() {
     if (el && !prefersReducedMotion()) gsap.to(el, { y: -16, autoAlpha: 0, scale: 0.97, duration: dur.sm, ease: ease.exit, onComplete: done });
     else done();
     try {
-      await moderation.respond(call.id, id, allow);
+      const r = await moderation.respond(call.id, id, allow);
+      if (!r.ok) {
+        setAnswered((s) => {
+          const next = new Set(s);
+          next.delete(id);
+          return next;
+        });
+        toast({ title: "Couldn't let them in", description: r.message, variant: "destructive" });
+      }
     } catch (e) {
       console.error(e);
       setAnswered((s) => {

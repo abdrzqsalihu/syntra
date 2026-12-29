@@ -85,11 +85,13 @@ function Card({ r, onOpen }: { r: MyRecording; onOpen: () => void }) {
             {r.url && (
               <button
                 onClick={async () => {
-                  await navigator.clipboard.writeText(r.url!);
-                  toast({ title: "Recording link copied" });
+                  // The meeting's record page, not a media URL: whoever opens it
+                  // still has to be allowed to see the meeting.
+                  await navigator.clipboard.writeText(`${window.location.origin}/meetings/${r.meetingId}`);
+                  toast({ title: "Link copied", description: "Only people with access to this meeting can watch it." });
                 }}
                 className="grid h-8 w-8 place-items-center rounded-full text-content-3 hover:bg-content/[0.06] hover:text-content"
-                aria-label="Copy recording link"
+                aria-label="Copy link to this recording's meeting"
               >
                 <Link2 className="h-4 w-4" />
               </button>

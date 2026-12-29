@@ -23,6 +23,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { BrandTile } from "@/components/brand/DotMark";
+import AccountNotice from "@/components/shell/AccountNotice";
 import { Avatar, Kbd, WorkspaceGlyph } from "@/components/ui/bits";
 import { Hint } from "@/components/ui/tooltip";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
@@ -536,6 +537,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
+        <AccountNotice />
         <main id="main" ref={main} className="relative flex-1 px-4 pb-28 pt-2 sm:px-6 lg:px-2 lg:pb-4">
           {children}
         </main>
