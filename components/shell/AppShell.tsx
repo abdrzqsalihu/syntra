@@ -410,7 +410,7 @@ function TopBar() {
   const dark = theme !== "light";
 
   return (
-    <div className="sticky top-0 z-30 flex h-16 items-center gap-3 bg-canvas/85 px-4 backdrop-blur-md sm:px-6 lg:h-[68px] lg:bg-transparent lg:px-2 lg:backdrop-blur-none">
+    <div className="sticky top-0 z-30 flex h-16 items-center gap-3 bg-canvas/85 px-4 backdrop-blur-md sm:px-6 lg:h-[68px] lg:px-2">
       {/* phones: brand + workspace */}
       <Link href="/dashboard" className="lg:hidden" aria-label="Syntra">
         <BrandTile size={32} />
@@ -440,7 +440,7 @@ function TopBar() {
           align="end"
           trigger={
             <button
-              className="hidden h-10 items-center gap-2 rounded-full py-1 pl-1.5 pr-3 text-[13px] ring-1 ring-inset ring-hairline transition-colors hover:ring-hairline-strong data-[state=open]:ring-hairline-strong lg:flex"
+              className="hidden h-10 items-center gap-2 rounded-full bg-sheet py-1 pl-1.5 pr-3 text-[13px] ring-1 ring-inset ring-hairline transition-colors hover:ring-hairline-strong data-[state=open]:ring-hairline-strong lg:flex"
               aria-label={`Working in ${workspace?.name ?? "Personal"}. Switch workspace`}
             >
               <span key={workspace?.id ?? "personal"} className="ws-swap flex items-center gap-2">
