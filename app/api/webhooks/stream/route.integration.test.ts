@@ -1,10 +1,10 @@
 import crypto from "crypto";
 
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/lib/db";
-import { meetingParticipants, meetings, notifications, recordings, users } from "@/lib/db/schema";
+import { emailLog, guests, meetingParticipants, meetings, notifications, processedWebhookEvents, recordings, users } from "@/lib/db/schema";
 
 /**
  * Regression coverage for the "instant meeting stuck showing Scheduled
@@ -51,6 +51,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.unstubAllEnvs();
+  await db.delete(processedWebhookEvents).where(like(processedWebhookEvents.id, `${run}-%`));
+  await db.delete(emailLog).where(eq(emailLog.toEmail, `${userId}@example.test`));
   await db.delete(notifications).where(eq(notifications.userId, userId));
   await db.delete(meetingParticipants).where(eq(meetingParticipants.meetingId, meetingId));
   await db.delete(recordings).where(eq(recordings.meetingId, recordingMeetingId));
@@ -189,5 +191,43 @@ describe("Stream webhook: recording lifecycle (started -> ready / started -> fai
       await db.delete(recordings).where(eq(recordings.meetingId, failMeetingId));
       await db.delete(meetings).where(eq(meetings.id, failMeetingId));
     }
+  });
+});
+
+describe("Stream webhook: attendance for guests and rejoins", () => {
+  it("records an account-free guest as a guest, once, and a rejoin reopens the same row", async () => {
+    const guestMeetingId = `${run}-guest-meeting`;
+    await db.insert(meetings).values({ id: guestMeetingId, title: "Guest attendance meeting", createdBy: userId });
+    const [guest] = await db.insert(guests).values({ name: "Visiting Guest" }).returning({ id: guests.id });
+    const joined = (n: number) =>
+      post(
+        { type: "call.session_participant_joined", call_cid: `default:${guestMeetingId}`, participant: { user: { id: guest.id }, joined_at: new Date().toISOString() } },
+        `${run}-guest-joined-${n}`
+      );
+    try {
+      expect((await joined(1)).status).toBe(200);
+      await post({ type: "call.session_participant_left", call_cid: `default:${guestMeetingId}`, participant: { user: { id: guest.id } } }, `${run}-guest-left-1`);
+      expect((await joined(2)).status).toBe(200); // a rejoin: a new delivery, not a retry
+
+      const rows = await db.select().from(meetingParticipants).where(eq(meetingParticipants.meetingId, guestMeetingId));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.guestId).toBe(guest.id);
+      expect(rows[0]?.userId).toBeNull();
+      expect(rows[0]?.leftAt).toBeNull(); // back in the call
+    } finally {
+      await db.delete(meetingParticipants).where(eq(meetingParticipants.meetingId, guestMeetingId));
+      await db.delete(meetings).where(eq(meetings.id, guestMeetingId));
+      await db.delete(guests).where(eq(guests.id, guest.id));
+    }
+  });
+
+  it("ignores a participant Syntra doesn't know rather than failing the delivery", async () => {
+    const res = await post(
+      { type: "call.session_participant_joined", call_cid: `default:${meetingId}`, participant: { user: { id: "someone-unknown" } } },
+      `${run}-unknown-joined`
+    );
+    expect(res.status).toBe(200);
+    const rows = await db.select().from(meetingParticipants).where(eq(meetingParticipants.meetingId, meetingId));
+    expect(rows.every((r) => r.userId !== "someone-unknown")).toBe(true);
   });
 });

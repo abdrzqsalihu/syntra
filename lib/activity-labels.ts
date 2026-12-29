@@ -38,6 +38,12 @@ export function describeAuditEntry(entry: AuditEntryInput): string {
       if (toRole) return `${actor} changed ${target}'s role to ${toRole}`;
       return `${actor} changed ${target}'s role`;
     }
+    case "member.leave":
+      return `${actor} left the workspace`;
+    case "workspace.transferOwnership":
+      return `${actor} made ${target} the owner`;
+    case "workspace.ownerTransferred":
+      return `${target} became the owner after the previous owner deleted their account`;
     case "workspace.update":
       return `${actor} updated the workspace settings`;
     case "workspace.delete":

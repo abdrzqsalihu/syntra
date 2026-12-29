@@ -16,6 +16,7 @@ const LINKS: { id: string; href: string; label: string; also?: string[] }[] = [
   { id: "room", href: "#room", label: "Video calls" },
   { id: "after", href: "#after", label: "Follow-up" },
   { id: "workspaces", href: "#workspaces", label: "Workspaces" },
+  { id: "pricing", href: "#pricing", label: "Pricing" },
 ];
 
 const ease = EASE.out;
@@ -40,6 +41,8 @@ export default function SiteHeaderBar({ signedIn }: { signedIn: boolean }) {
   const jump = (e: React.MouseEvent, id: string) => {
     e.preventDefault();
     setOpen(false);
+    // Off the landing page (e.g. /pricing, /terms) the sections live on the home page.
+    if (!document.getElementById(id)) return void (window.location.href = id === "pricing" ? "/pricing" : `/#${id}`);
     scrollToId(id, id === "lifecycle" ? NAV_OFFSET : 0);
     history.replaceState(null, "", `#${id}`);
   };

@@ -9,10 +9,11 @@ const cols = [
   {
     title: "The product",
     links: [
-      { href: "#lifecycle", label: "How it works" },
-      { href: "#room", label: "Video calls" },
-      { href: "#after", label: "Follow-up" },
-      { href: "#workspaces", label: "Workspaces" },
+      { href: "/#lifecycle", label: "How it works" },
+      { href: "/#room", label: "Video calls" },
+      { href: "/#after", label: "Follow-up" },
+      { href: "/#workspaces", label: "Workspaces" },
+      { href: "/pricing", label: "Pricing" },
     ],
   },
   {
@@ -66,7 +67,15 @@ export default function SiteFooter() {
         </div>
 
         <div className="mt-14 flex flex-col-reverse items-start justify-between gap-5 border-t border-[rgb(var(--mk-line)/0.08)] py-6 sm:flex-row sm:items-center lg:mt-20">
-          <p className="text-[13px] text-content-3">© {new Date().getFullYear()} Syntra</p>
+          <p className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-content-3">
+            <span>© {new Date().getFullYear()} Syntra</span>
+            <Link href="/terms" className="hover:text-content">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-content">
+              Privacy
+            </Link>
+          </p>
           <ThemeSegment />
         </div>
       </div>

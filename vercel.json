@@ -1,8 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/cron/notifications",
-      "schedule": "0 9 * * *"
+      "path": "/api/cron/daily",
+      "schedule": "30 3 * * *"
     }
   ]
 }

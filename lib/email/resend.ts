@@ -6,15 +6,24 @@ import { Resend } from "resend";
 import { db } from "@/lib/db";
 import { emailLog } from "@/lib/db/schema";
 
-import { meetingMissedEmail, meetingReminderEmail, recordingReadyEmail, type MeetingEmailPayload, type RecordingEmailPayload } from "./templates";
+import {
+  meetingMissedEmail,
+  meetingReminderEmail,
+  noticeEmail,
+  recordingReadyEmail,
+  type MeetingEmailPayload,
+  type NoticeEmailPayload,
+  type RecordingEmailPayload,
+} from "./templates";
 
-export type EmailType = "meeting_reminder" | "meeting_missed" | "recording_ready";
+export type EmailType = "meeting_reminder" | "meeting_missed" | "recording_ready" | "notice";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TEMPLATES: Record<EmailType, (payload: any) => { subject: string; html: string; text: string }> = {
   meeting_reminder: (p: MeetingEmailPayload) => meetingReminderEmail(p),
   meeting_missed: (p: MeetingEmailPayload) => meetingMissedEmail(p),
   recording_ready: (p: RecordingEmailPayload) => recordingReadyEmail(p),
+  notice: (p: NoticeEmailPayload) => noticeEmail(p),
 };
 
 const MAX_ATTEMPTS = 5;
@@ -49,6 +58,19 @@ async function attemptSend(id: string, toEmail: string, type: EmailType, payload
         subject: template.subject,
         html: template.html,
         text: template.text,
+        // Calendar invitations travel as a text/calendar attachment so mail
+        // clients offer Accept/Decline and calendars update the same event.
+        ...(type === "notice" && (payload as NoticeEmailPayload).ics
+          ? {
+              attachments: [
+                {
+                  filename: (payload as NoticeEmailPayload).ics!.method === "CANCEL" ? "cancel.ics" : "invite.ics",
+                  content: Buffer.from((payload as NoticeEmailPayload).ics!.content, "utf8"),
+                  contentType: `text/calendar; charset=utf-8; method=${(payload as NoticeEmailPayload).ics!.method}`,
+                },
+              ],
+            }
+          : {}),
       },
       // Belt-and-braces: Resend's own idempotency key, on top of the
       // email_log dedupe claim below, in case the same row is ever retried

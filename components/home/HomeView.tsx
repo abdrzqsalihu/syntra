@@ -166,10 +166,10 @@ export default function HomeView({
 
       {failed && <p className="rounded-2xl bg-danger/10 px-4 py-3 text-[13px] font-semibold text-danger">Some of your meetings couldn&apos;t be loaded. Refresh in a moment.</p>}
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_368px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_368px]">
         {/* ——————————— main column ——————————— */}
         <div className="flex min-w-0 flex-col gap-3">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <NextUp meeting={next} now={now} onStart={() => startNow()} onSchedule={openSchedule} starting={starting} />
             <QuickActions />
           </div>
@@ -214,10 +214,10 @@ export default function HomeView({
                   Your open tasks <Pill>{tasks.length}</Pill>
                 </span>
               }
-              subtitle="Assigned to you in workspace meetings"
+              subtitle="Assigned to you in any meeting"
             />
             {tasks.length === 0 ? (
-              <Empty icon={<CheckCircle2 />} title="You're all caught up" body="Tasks assigned to you in any workspace meeting will gather here." />
+              <Empty icon={<CheckCircle2 />} title="You're all caught up" body="Tasks assigned to you in any meeting gather here." />
             ) : (
               <ul className="px-2 pb-2">
                 {tasks.slice(0, 6).map((t) => {
@@ -570,9 +570,9 @@ function DashboardSkeleton() {
         <Skeleton className="h-3 w-40" />
         <Skeleton className="mt-3 h-8 w-72" />
       </div>
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_368px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_368px]">
         <div className="flex flex-col gap-3">
-          <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[1.4fr_1fr]">
             <Skeleton className="h-[260px] rounded-panel" />
             <Skeleton className="h-[260px] rounded-panel" />
           </div>

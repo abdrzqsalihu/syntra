@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { getWorkspace, listAuditLog } from "@/actions/workspace.actions";
 import WorkspaceSettings from "@/components/workspace/WorkspaceSettings";
@@ -10,5 +11,10 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
   const ws = await getWorkspace(id);
   const role = ws.ok ? ws.data.role : "member";
   const audit = role === "owner" || role === "admin" ? await listAuditLog(id) : null;
-  return <WorkspaceSettings id={id} name={ws.ok ? ws.data.name : ""} role={role} audit={audit && audit.ok ? audit.data : []} />;
+  // Suspense: the billing panel reads ?upgrade= links from the pricing page.
+  return (
+    <Suspense>
+      <WorkspaceSettings id={id} name={ws.ok ? ws.data.name : ""} role={role} audit={audit && audit.ok ? audit.data : []} />
+    </Suspense>
+  );
 }

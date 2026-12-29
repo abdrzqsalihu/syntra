@@ -1,24 +1,30 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import {
   changeMemberRole,
   inviteMember,
+  leaveWorkspace,
   listMembers,
   listPendingInvitations,
   removeMember,
   resendInvitation,
   revokeInvitation,
+  transferOwnership,
 } from "@/actions/workspace.actions";
-import { Mail, UserPlus, Users } from "lucide-react";
+import { Crown, DoorOpen, Mail, MoreHorizontal, UserMinus, UserPlus, Users } from "lucide-react";
 
 import { Avatar, Panel, PanelHeader, Pill } from "@/components/ui/bits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useShell } from "@/components/shell/ShellProvider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { relative, shortDate } from "@/lib/format";
+import { plansAction } from "@/components/billing/PlansToastAction";
 import { enterRow, exitRow, useEntrance } from "@/lib/motion";
 
 type Role = "owner" | "admin" | "member";
@@ -58,6 +64,10 @@ export default function WorkspaceMembers({
   const [pendingRole, setPendingRole] = useState<{ userId: string; name: string; from: Role; to: "admin" | "member" } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<{ userId: string; name: string } | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  const [pendingTransfer, setPendingTransfer] = useState<{ userId: string; name: string } | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const router = useRouter();
+  const { refreshWorkspaces, workspaceId: activeWorkspace, setWorkspaceId } = useShell();
   const scope = useEntrance<HTMLDivElement>([]);
 
   const canManage = myRole === "owner" || myRole === "admin";
@@ -79,7 +89,12 @@ export default function WorkspaceMembers({
     try {
       const res = await inviteMember({ workspaceId: id, email: email.trim(), role });
       if (!res.ok) {
-        toast({ title: "Couldn't send that invitation", description: "Check the address, or whether they're already a member.", variant: "destructive" });
+        toast({
+          title: "Couldn't send that invitation",
+          description: res.error === "limit_reached" && res.message ? res.message : "Check the address, or whether they're already a member.",
+          variant: "destructive",
+          ...(res.error === "limit_reached" ? { action: plansAction(`/workspaces/${id}/settings?upgrade=team#billing`) } : {}),
+        });
         return;
       }
       setEmail("");
@@ -127,6 +142,47 @@ export default function WorkspaceMembers({
     }
   };
 
+  const confirmTransfer = async () => {
+    if (!pendingTransfer) return;
+    const target = pendingTransfer;
+    setWorking(target.userId);
+    try {
+      const res = await transferOwnership({ workspaceId: id, userId: target.userId });
+      if (!res.ok) {
+        toast({
+          title: "Ownership wasn't transferred",
+          description: res.error === "limit_reached" && res.message ? res.message : "Try again in a moment.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setPendingTransfer(null);
+      await reload();
+      toast({ title: `${target.name} now owns this workspace`, description: "You're an admin now. Billing for this workspace is theirs to manage." });
+      router.refresh();
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  const leave = async () => {
+    setWorking("leave");
+    try {
+      const res = await leaveWorkspace({ workspaceId: id });
+      if (!res.ok) {
+        toast({ title: "Couldn't leave the workspace", description: "Try again in a moment.", variant: "destructive" });
+        return;
+      }
+      if (activeWorkspace === id) setWorkspaceId(null);
+      await refreshWorkspaces();
+      toast({ title: "You left the workspace", description: "Someone with access can invite you back." });
+      router.push("/workspaces");
+    } finally {
+      setWorking(null);
+      setConfirmLeave(false);
+    }
+  };
+
   const resend = async (inv: Invite) => {
     setWorking(inv.id);
     try {
@@ -150,6 +206,29 @@ export default function WorkspaceMembers({
       setWorking(null);
     }
   };
+
+  const menu = (m: Member, canTransfer: boolean, canRemove: boolean) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${m.name}`} disabled={working !== null}>
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {canTransfer && (
+          <DropdownMenuItem onSelect={() => setPendingTransfer({ userId: m.userId, name: m.name })}>
+            <Crown /> Make owner
+          </DropdownMenuItem>
+        )}
+        {canTransfer && canRemove && <DropdownMenuSeparator />}
+        {canRemove && (
+          <DropdownMenuItem className="text-danger focus:text-danger" onSelect={() => setPendingRemoval({ userId: m.userId, name: m.name })}>
+            <UserMinus /> Remove from workspace
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
     <div ref={scope} className="flex flex-col gap-3">
@@ -211,6 +290,8 @@ export default function WorkspaceMembers({
           {sorted.map((m) => {
             const canEditRole = canManage && m.role !== "owner" && (myRole === "owner" || m.role !== "admin") && m.userId !== meId;
             const canRemove = canManage && m.role !== "owner" && m.userId !== meId && (myRole === "owner" || m.role !== "admin");
+            const canTransfer = myRole === "owner" && m.role !== "owner";
+            const hasMenu = canRemove || canTransfer;
             return (
               <li key={m.userId} data-member={m.userId} className="group/row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 overflow-hidden rounded-2xl px-3 py-2.5 transition-colors hover:bg-content/[0.03] sm:grid-cols-[minmax(0,1fr)_9rem_8rem_5rem]">
                 <div className="flex min-w-0 items-center gap-3">
@@ -223,7 +304,7 @@ export default function WorkspaceMembers({
                     <p className="truncate text-[12px] text-content-3">{m.email}</p>
                   </div>
                 </div>
-                <div>
+                <div className="flex items-center justify-end gap-1 sm:justify-start">
                   {canEditRole ? (
                     <Select value={m.role} onValueChange={(v) => setPendingRole({ userId: m.userId, name: m.name, from: m.role, to: v as "admin" | "member" })}>
                       <SelectTrigger variant="inline" className="h-8 capitalize" aria-label={`Role for ${m.name}`}>
@@ -239,18 +320,10 @@ export default function WorkspaceMembers({
                       {m.role}
                     </Pill>
                   )}
+                  {hasMenu && <span className="sm:hidden">{menu(m, canTransfer, canRemove)}</span>}
                 </div>
                 <span className="hidden text-[12.5px] text-content-2 sm:block">{shortDate(m.joinedAt)}</span>
-                <span className="hidden justify-end sm:flex">
-                  {canRemove && (
-                    <button
-                      onClick={() => setPendingRemoval({ userId: m.userId, name: m.name })}
-                      className="h-8 rounded-full px-3 text-[12px] font-semibold text-content-3 opacity-0 transition-all hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover/row:opacity-100"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </span>
+                <span className="hidden justify-end sm:flex">{hasMenu && menu(m, canTransfer, canRemove)}</span>
               </li>
             );
           })}
@@ -306,6 +379,60 @@ export default function WorkspaceMembers({
             </Button>
             <Button onClick={confirmRole} disabled={working !== null}>
               Change role
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {myRole !== "owner" ? (
+        <Panel data-enter className="flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-bold text-content">Leave this workspace</p>
+            <p className="text-[12px] text-content-3">You lose access to its meetings, records and recordings. What you wrote stays.</p>
+          </div>
+          <Button variant="danger" onClick={() => setConfirmLeave(true)} disabled={working !== null}>
+            <DoorOpen /> Leave
+          </Button>
+        </Panel>
+      ) : (
+        members.length > 1 && (
+          <p className="px-1 text-[12px] text-content-3">
+            To leave, first make someone else the owner from their row&apos;s menu. Or delete the workspace from its settings.
+          </p>
+        )
+      )}
+
+      <Dialog open={pendingTransfer !== null} onOpenChange={(o) => !o && working === null && setPendingTransfer(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Make {pendingTransfer?.name} the owner?</DialogTitle>
+            <DialogDescription>
+              They&apos;ll own the workspace and manage its plan and billing, and can delete it. You stay on as an admin. Only they can give ownership back.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPendingTransfer(null)} disabled={working !== null}>
+              Cancel
+            </Button>
+            <Button onClick={confirmTransfer} disabled={working !== null}>
+              {working ? "Transferring…" : "Transfer ownership"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmLeave} onOpenChange={(o) => !o && working === null && setConfirmLeave(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Leave this workspace?</DialogTitle>
+            <DialogDescription>You&apos;ll lose access straight away. To come back, someone in the workspace has to invite you again.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmLeave(false)} disabled={working !== null}>
+              Stay
+            </Button>
+            <Button variant="danger-solid" onClick={leave} disabled={working !== null}>
+              {working === "leave" ? "Leaving…" : "Leave workspace"}
             </Button>
           </DialogFooter>
         </DialogContent>

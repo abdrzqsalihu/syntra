@@ -19,6 +19,9 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/accept-invite(.*)",
+  "/terms",
+  "/privacy",
+  "/pricing",
   "/manifest.json",
   // Crawlers fetch these without a session.
   "/robots.txt",
@@ -29,6 +32,9 @@ const isPublicRoute = createRouteMatcher([
   "/api/webhooks(.*)",
   "/api/cron(.*)",
   "/api/health",
+  // Browser error reports, which can come from signed-out pages. The route
+  // validates, size-caps and rate-limits them, and only writes to the log.
+  "/api/monitoring/client-error",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {

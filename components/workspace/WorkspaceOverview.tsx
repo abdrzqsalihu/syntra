@@ -81,7 +81,7 @@ export default function WorkspaceOverview({
         ))}
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_368px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_368px]">
         <Panel data-enter className="min-w-0">
           <PanelHeader icon={<History />} title="Recent activity" subtitle={`What's happened in ${name}`} />
           {activity.length === 0 ? (

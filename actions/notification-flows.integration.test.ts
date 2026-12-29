@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createNotificationOnce } from "@/lib/notify";
 import { db } from "@/lib/db";
-import { auditLog, emailLog, invitations, meetings, notifications, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { auditLog, emailLog, invitations, meetings, notifications, rateLimits, subscriptions, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { sendTransactionalEmail } from "@/lib/email/resend";
 import { processDueMeetingReminders, processMissedMeetings } from "@/lib/scheduled-notifications";
 
@@ -87,16 +87,31 @@ beforeAll(async () => {
     { workspaceId, userId: adminBId, role: "admin" },
     { workspaceId, userId: memberId, role: "member" },
   ]);
+  // A Team plan with room to spare, so the Free member limit (members +
+  // pending invitations) doesn't interfere with the invitation tests.
+  await db.insert(subscriptions).values({
+    ownerType: "workspace",
+    ownerId: workspaceId,
+    plan: "team",
+    interval: "month",
+    status: "active",
+    seats: 50,
+    providerSubscriptionId: `sub_${run}`,
+    currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000),
+  });
 });
 
 afterAll(async () => {
   await db.delete(auditLog).where(eq(auditLog.workspaceId, workspaceId));
+  await db.delete(subscriptions).where(eq(subscriptions.providerSubscriptionId, `sub_${run}`));
   await db.delete(invitations).where(eq(invitations.workspaceId, workspaceId));
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId));
   await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
   await db.delete(notifications).where(eq(notifications.userId, ownerId));
   await db.delete(meetings).where(eq(meetings.createdBy, ownerId));
   await db.delete(emailLog).where(eq(emailLog.toEmail, "nobody-flows@example.test"));
+  await db.delete(emailLog).where(eq(emailLog.toEmail, owner.emailAddresses[0].emailAddress));
+  await db.delete(rateLimits).where(eq(rateLimits.key, `invite:${workspaceId}`));
   for (const id of [ownerId, adminAId, adminBId, memberId]) {
     await db.delete(users).where(eq(users.id, id));
   }
@@ -303,6 +318,43 @@ describe("meeting reminders and missed meetings (recipient = creator only, real 
       .where(and(eq(notifications.userId, ownerId), eq(notifications.type, "meeting_missed")));
     const forThisMeeting = rows.filter((r) => (r.payload as { meetingTitle?: string }).meetingTitle === "Ghost");
     expect(forThisMeeting).toHaveLength(1);
+  });
+
+  it("a backlog of old, never-started meetings can't crowd an upcoming meeting out of the reminder batch", async () => {
+    // Regression: the query used to have no lower bound, so enough stale
+    // meetings filled the batch limit and upcoming ones were never reached.
+    const stale = Array.from({ length: 60 }, (_, i) => ({
+      id: `${run}-stale-${i}`,
+      title: "Stale",
+      scheduledAt: new Date(Date.now() - (2 + i) * 60 * 60 * 1000),
+      createdBy: ownerId,
+    }));
+    await db.insert(meetings).values(stale);
+    const meetingId = `${run}-meeting-after-backlog`;
+    await db.insert(meetings).values({ id: meetingId, title: "After backlog", scheduledAt: new Date(Date.now() + 5 * 60 * 1000), createdBy: ownerId });
+
+    await processDueMeetingReminders();
+
+    const [row] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
+    expect(row?.reminderSentForScheduledAt).not.toBeNull();
+    // Remove the backlog so later tests in this file don't process it.
+    await db.delete(meetings).where(inArray(meetings.id, stale.map((m) => m.id)));
+  });
+
+  it("a meeting that started a few minutes ago without a reminder still gets one, but not hours later", async () => {
+    const lateId = `${run}-meeting-late`;
+    const oldId = `${run}-meeting-too-old`;
+    await db.insert(meetings).values([
+      { id: lateId, title: "Late run", scheduledAt: new Date(Date.now() - 3 * 60 * 1000), createdBy: ownerId },
+      { id: oldId, title: "Too old", scheduledAt: new Date(Date.now() - 3 * 60 * 60 * 1000), createdBy: ownerId },
+    ]);
+
+    await processDueMeetingReminders();
+
+    const [late] = await db.select().from(meetings).where(eq(meetings.id, lateId));
+    const [old] = await db.select().from(meetings).where(eq(meetings.id, oldId));
+    expect(late?.reminderSentForScheduledAt).not.toBeNull();
+    expect(old?.reminderSentForScheduledAt).toBeNull();
   });
 
   it("a cancelled meeting never gets a reminder or a missed notification", async () => {

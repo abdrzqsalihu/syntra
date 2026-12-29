@@ -31,14 +31,13 @@ export const notes = pgTable(
   (t) => [index("notes_meeting_id_idx").on(t.meetingId), index("notes_workspace_id_idx").on(t.workspaceId)]
 );
 
-/** An action item. Always belongs to a workspace; a meeting is optional. */
+/** An action item: in a workspace, or personal (workspaceId null, on the creator's personal meeting). */
 export const tasks = pgTable(
   "tasks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    workspaceId: text("workspace_id")
-      .notNull()
-      .references(() => workspaces.id),
+    // Null for a personal task (a task on a personal meeting, owned by its creator).
+    workspaceId: text("workspace_id").references(() => workspaces.id),
     meetingId: text("meeting_id").references(() => meetings.id),
     title: text("title").notNull(),
     description: text("description"),

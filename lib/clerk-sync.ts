@@ -1,33 +1,52 @@
 import "server-only";
 import type { User as ClerkUser } from "@clerk/nextjs/server";
+import { isNull, sql } from "drizzle-orm";
 
+import { maybeStartTrial } from "./billing/trial";
 import type { Database } from "./db/client";
+import { displayNameOf } from "./display-name";
 import { users } from "./db/schema";
 
 /**
- * Keeps the local `users` mirror current for the signed-in Clerk user.
+ * Keeps the local `users` mirror current.
  *
- * The Technical Specification describes this as written from Clerk's
- * `user.*` webhooks. In practice a brand-new sign-up must have a `users` row
- * *before* they can create a workspace (workspaces.created_by is a foreign
- * key to it) -- waiting on a webhook here would race the user's first
- * action. So every workspace-related server action calls this synchronously
- * first; the future Clerk webhook (same upsert, idempotent) becomes a
- * reconciliation safety net for profile edits made outside the app, not the
- * only write path -- the same pattern already used for Stream.
+ * Two write paths, same upsert: every server action syncs the signed-in user
+ * synchronously first (a brand-new sign-up must have a row before its first
+ * action, so this can't wait for a webhook), and Clerk's user.created /
+ * user.updated webhooks (app/api/webhooks/clerk) catch profile changes made
+ * outside the app. The first time an account appears, its trial
+ * eligibility is evaluated (lib/billing/trial.ts).
  */
-export async function upsertUserFromClerk(db: Pick<Database, "insert">, clerkUser: ClerkUser) {
-  const name =
-    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") ||
-    clerkUser.username ||
-    clerkUser.id;
-  const email = clerkUser.emailAddresses[0]?.emailAddress ?? `${clerkUser.id}@unknown.invalid`;
 
-  await db
+export type UserProfile = { id: string; name: string; email: string; imageUrl: string | null; createdAt: Date };
+
+export async function upsertUserProfile(db: Pick<Database, "insert">, p: UserProfile) {
+  const [row] = await db
     .insert(users)
-    .values({ id: clerkUser.id, name, email, imageUrl: clerkUser.imageUrl })
+    .values({ id: p.id, name: p.name, email: p.email, imageUrl: p.imageUrl })
     .onConflictDoUpdate({
       target: users.id,
-      set: { name, email, imageUrl: clerkUser.imageUrl, updatedAt: new Date() },
-    });
+      set: { name: p.name, email: p.email, imageUrl: p.imageUrl, updatedAt: new Date() },
+      // A deleted account stays anonymised, even if a late user.updated arrives.
+      setWhere: isNull(users.deletedAt),
+    })
+    // xmax = 0 only for a freshly inserted row: this is the account's first appearance.
+    .returning({ inserted: sql<boolean>`(xmax = 0)` });
+  if (row?.inserted) {
+    await maybeStartTrial(p.id, p.email, p.createdAt).catch((e) => console.error("trial evaluation failed", p.id, e));
+  }
+}
+
+export function profileFromClerkUser(clerkUser: ClerkUser): UserProfile {
+  return {
+    id: clerkUser.id,
+    name: displayNameOf(clerkUser),
+    email: clerkUser.emailAddresses[0]?.emailAddress ?? `${clerkUser.id}@unknown.invalid`,
+    imageUrl: clerkUser.imageUrl ?? null,
+    createdAt: new Date(clerkUser.createdAt),
+  };
+}
+
+export async function upsertUserFromClerk(db: Pick<Database, "insert">, clerkUser: ClerkUser) {
+  await upsertUserProfile(db, profileFromClerkUser(clerkUser));
 }

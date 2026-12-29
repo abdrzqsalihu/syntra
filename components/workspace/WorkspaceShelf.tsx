@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { createWorkspace } from "@/actions/workspace.actions";
+import { createWorkspace, listDeletedWorkspaces, restoreDeletedWorkspace } from "@/actions/workspace.actions";
 import { WorkspaceGlyph } from "@/components/ui/bits";
 import { useShell, type ShellWorkspace } from "@/components/shell/ShellProvider";
 import { Empty, PageHeader, Panel, Pill } from "@/components/ui/bits";
@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { longDate } from "@/lib/format";
 import { useEntrance } from "@/lib/motion";
+import { plansAction } from "@/components/billing/PlansToastAction";
 import { cn } from "@/lib/utils";
 
 /** All workspaces as cards; the one you're working in is marked. */
@@ -34,7 +36,13 @@ export default function WorkspaceShelf({ workspaces, counts, openNew }: { worksp
     setBusy(true);
     try {
       const res = await createWorkspace({ name: name.trim() });
-      if (!res.ok) return void toast({ title: "Couldn't create the workspace", variant: "destructive" });
+      if (!res.ok)
+        return void toast({
+          title: "Couldn't create the workspace",
+          description: res.error === "limit_reached" ? res.message : "Try again in a moment.",
+          variant: "destructive",
+          ...(res.error === "limit_reached" ? { action: plansAction("/settings?upgrade=team#billing") } : {}),
+        });
       await refreshWorkspaces();
       setWorkspaceId(res.data.id);
       setOpen(false);
@@ -108,6 +116,8 @@ export default function WorkspaceShelf({ workspaces, counts, openNew }: { worksp
         </div>
       )}
 
+      <DeletedWorkspaces />
+
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <form onSubmit={create} className="grid gap-5">
@@ -128,5 +138,61 @@ export default function WorkspaceShelf({ workspaces, counts, openNew }: { worksp
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Workspaces you deleted that can still be restored (30-day window). Renders nothing when there are none. */
+function DeletedWorkspaces() {
+  const { toast } = useToast();
+  const router = useRouter();
+  const { refreshWorkspaces } = useShell();
+  const [rows, setRows] = useState<{ id: string; name: string; purgeAt: Date }[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    listDeletedWorkspaces()
+      .then((r) => r.ok && setRows(r.data))
+      .catch(() => {});
+  }, []);
+
+  if (rows.length === 0) return null;
+
+  const restore = async (id: string) => {
+    setBusy(id);
+    try {
+      const res = await restoreDeletedWorkspace(id);
+      if (!res.ok)
+        return void toast({
+          title: "Couldn't restore that workspace",
+          description: res.error === "limit_reached" ? res.message : "It may be past its 30-day window.",
+          variant: "destructive",
+          ...(res.error === "limit_reached" ? { action: plansAction("/settings?upgrade=team#billing") } : {}),
+        });
+      setRows((rs) => rs.filter((r) => r.id !== id));
+      await refreshWorkspaces();
+      toast({ title: "Workspace restored", description: "Members have access again. A Team plan needs to be restarted from its settings." });
+      router.push(`/workspaces/${id}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Panel data-enter className="p-5">
+      <p className="text-[13px] font-bold text-content">Recently deleted</p>
+      <ul className="mt-3 divide-y divide-hairline">
+        {rows.map((w) => (
+          <li key={w.id} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block truncate text-[13.5px] text-content">{w.name}</span>
+              <span className="text-[12px] text-content-3">Permanently deleted on {longDate(new Date(w.purgeAt))}</span>
+            </span>
+            <Button size="sm" variant="soft" disabled={busy !== null} onClick={() => restore(w.id)}>
+              {busy === w.id ? "Restoring…" : "Restore"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

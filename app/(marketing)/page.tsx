@@ -4,6 +4,7 @@ import AfterSection from "@/components/marketing/AfterSection";
 import CtaButtons from "@/components/marketing/CtaButtons";
 import FinalCta from "@/components/marketing/FinalCta";
 import Hero from "@/components/marketing/Hero";
+import PricingSection from "@/components/marketing/PricingSection";
 import { StepProvider } from "@/components/marketing/ModeContext";
 import RoomSection from "@/components/marketing/RoomSection";
 import Story from "@/components/marketing/Story";
@@ -47,6 +48,7 @@ function jsonLd() {
  *   the room itself, on its own dark ground          (RoomSection)
  *   what the meeting left, following you home        (AfterSection: the real dashboard)
  *   where meetings live                              (WorkspacesSection: flat bento)
+ *   what it costs, from the enforced plan config     (PricingSection)
  *   the meeting becomes the work; start your own     (FinalCta)
  * The hero and the story share the sky panel, so the window rises out of the
  * opening rather than starting a new section.
@@ -69,6 +71,8 @@ export default function LandingPage() {
         <AfterSection />
         <div aria-hidden className="mx-5 h-px bg-[rgb(var(--mk-line)/0.08)] sm:mx-8 xl:mx-auto xl:max-w-[1320px] 2xl:max-w-[1440px]" />
         <WorkspacesSection />
+        <div aria-hidden className="mx-5 h-px bg-[rgb(var(--mk-line)/0.08)] sm:mx-8 xl:mx-auto xl:max-w-[1320px] 2xl:max-w-[1440px]" />
+        <PricingSection />
         <FinalCta />
       </div>
     </div>

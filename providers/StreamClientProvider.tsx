@@ -1,6 +1,7 @@
 "use client";
 import { tokenProvider } from "@/actions/stream.actions";
 import Loader from "@/components/Loader";
+import { displayNameOf } from "@/lib/display-name";
 
 import { useUser } from "@clerk/nextjs";
 import { StreamVideo, StreamVideoClient } from "@stream-io/video-react-sdk";
@@ -30,7 +31,7 @@ export const StreamVideoProvider = ({
   const { user, isLoaded } = useUser();
 
   const resolvedIdentity: StreamIdentity | undefined =
-    identity ?? (user ? { id: user.id, name: user.username || user.id, image: user.imageUrl } : undefined);
+    identity ?? (user ? { id: user.id, name: displayNameOf(user), image: user.imageUrl } : undefined);
 
   useEffect(() => {
     // Without an explicit (guest) identity, wait for Clerk the way this

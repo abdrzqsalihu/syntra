@@ -63,7 +63,7 @@ export default function WorkspacesSection() {
               <div className="flex flex-wrap items-end justify-between gap-3 p-5 sm:p-7">
                 <div>
                   <h3 className="mk-h3 text-content">{ws}</h3>
-                  <p className="mk-body mt-1.5">The team's meetings, decisions and people. Try inviting someone.</p>
+                  <p className="mk-body mt-1.5">The team&apos;s meetings, decisions and people. Try inviting someone.</p>
                 </div>
               </div>
               <div data-cursor="Try it" className="flex-1 overflow-hidden border-t border-[rgb(var(--mk-line)/0.07)] bg-canvas sm:mx-3 sm:mb-3 sm:rounded-[18px] sm:border">

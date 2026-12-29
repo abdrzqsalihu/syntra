@@ -1,32 +1,45 @@
 import "server-only";
 
-import { and, eq, isNull, lt, notExists, or } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, ne, notExists, or } from "drizzle-orm";
 
 import { createNotificationOnce } from "@/lib/notify";
 import { db } from "@/lib/db";
-import { meetingParticipants, meetings, users, workspaces } from "@/lib/db/schema";
+import { meetingParticipants, meetings, users, workspaces, meetingInvitees } from "@/lib/db/schema";
 import { shouldSendMeetingEmails } from "@/lib/email/preferences";
 import { sendTransactionalEmail } from "@/lib/email/resend";
 import type { Database } from "@/lib/db/client";
 
 const REMINDER_LEAD_MS = 15 * 60 * 1000; // 15 minutes before scheduledAt
+// A run that lands a little after the start (schedulers drift) still sends
+// the reminder -- "starts at 10:00" is useful at 10:03. Past this, it is stale.
+const REMINDER_LATE_MS = 10 * 60 * 1000;
 const MISSED_GRACE_MS = 30 * 60 * 1000; // wait this long past scheduledAt before calling a no-show "missed"
+// Missed-meeting notices only look this far back, so a backlog of old
+// meetings can never crowd recent ones out of the batch.
+const MISSED_LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 50;
 
 /**
- * Who gets notified, and why: Syntra has no explicit "who's invited to this
- * meeting" model (a scheduled meeting is just a row with a creator and an
- * optional workspace) -- workspace *membership* is not the same thing as
- * being an intended attendee, so fanning a reminder or a missed-meeting
- * notice out to every workspace member would be inventing a relationship
- * that doesn't exist in the data. The one relationship Syntra can always
- * stand behind is the meeting's creator -- they scheduled it, so they are
- * definitely an intended participant. If a reliable invited-attendee list
- * is ever added to the schema, this is the one place recipient logic needs
- * to change.
+ * Who gets notified, and why: workspace *membership* is not the same thing
+ * as being an intended attendee, so reminders never fan out to a whole
+ * workspace. The creator always counts. Missed-meeting notices go to the
+ * creator only; reminders also go to the meeting's invitees
+ * (meeting_invitees, see inviteeRecipients).
  */
 async function recipientFor(meeting: { createdBy: string }): Promise<string[]> {
   return [meeting.createdBy];
+}
+
+/** Current invitees: Syntra accounts get the in-app + email reminder, everyone else email only. */
+async function inviteeRecipients(meetingId: string, creatorId: string) {
+  const rows = await db
+    .select({ userId: meetingInvitees.userId, email: meetingInvitees.email })
+    .from(meetingInvitees)
+    .where(and(eq(meetingInvitees.meetingId, meetingId), isNull(meetingInvitees.removedAt)));
+  return {
+    users: [...new Set(rows.map((r) => r.userId).filter((u): u is string => !!u && u !== creatorId))],
+    emails: rows.filter((r) => !r.userId).map((r) => r.email),
+  };
 }
 
 /** The short join link (/meeting/abc-defg-hij); falls back to the id for meetings that predate codes (it still resolves). */
@@ -57,6 +70,10 @@ export async function processDueMeetingReminders(): Promise<{ processed: number 
   const now = new Date();
   const windowEnd = new Date(now.getTime() + REMINDER_LEAD_MS);
 
+  // Bounded on both sides and filtered to unclaimed rows in SQL. Before,
+  // only the upper bound was in SQL: every past meeting that never started
+  // matched forever and, once there were enough of them, filled the batch,
+  // so upcoming meetings stopped getting reminders at all.
   const due = await db
     .select()
     .from(meetings)
@@ -64,19 +81,17 @@ export async function processDueMeetingReminders(): Promise<{ processed: number 
       and(
         isNull(meetings.cancelledAt),
         isNull(meetings.startedAt),
-        lt(meetings.scheduledAt, windowEnd)
-        // scheduledAt > now is checked per-row below (drizzle lacks a clean
-        // "column > now()" without a raw sql fragment per column pairing;
-        // doing the final filter in JS keeps this readable).
+        gt(meetings.scheduledAt, new Date(now.getTime() - REMINDER_LATE_MS)),
+        lt(meetings.scheduledAt, windowEnd),
+        or(isNull(meetings.reminderSentForScheduledAt), ne(meetings.reminderSentForScheduledAt, meetings.scheduledAt))
       )
     )
-    .limit(BATCH_SIZE * 4);
+    .orderBy(asc(meetings.scheduledAt))
+    .limit(BATCH_SIZE);
 
   let processed = 0;
   for (const meeting of due) {
-    if (!meeting.scheduledAt || meeting.scheduledAt.getTime() <= now.getTime()) continue; // already started its window; not "upcoming" anymore
-    if (meeting.reminderSentForScheduledAt?.getTime() === meeting.scheduledAt.getTime()) continue;
-    if (processed >= BATCH_SIZE) break;
+    if (!meeting.scheduledAt) continue;
 
     // One meeting's failure (a DB hiccup, an unexpected throw) must never
     // abort the rest of the batch -- every other due meeting still gets its
@@ -93,11 +108,15 @@ export async function processDueMeetingReminders(): Promise<{ processed: number 
       };
       const dedupeKey = `reminder:${meeting.id}:${meeting.scheduledAt.toISOString()}`;
 
-      for (const userId of recipients) {
+      const invited = await inviteeRecipients(meeting.id, meeting.createdBy);
+      for (const userId of [...recipients, ...invited.users]) {
         await createNotificationOnce(userId, "meeting_reminder", payload, `${dedupeKey}:${userId}`);
         if (await shouldSendMeetingEmailsSafely(userId)) {
           await sendEmailFor(userId, "meeting_reminder", payload, `${dedupeKey}:${userId}`);
         }
+      }
+      for (const email of invited.emails) {
+        await sendTransactionalEmail({ dedupeKey: `${dedupeKey}:${email}`, toEmail: email, type: "meeting_reminder", payload });
       }
 
       // Claimed *after* notifying, not before: createNotificationOnce and
@@ -146,14 +165,25 @@ export async function processDueMeetingReminders(): Promise<{ processed: number 
 export async function processMissedMeetings(): Promise<{ processed: number }> {
   const now = new Date();
   const staleThreshold = new Date(now.getTime() - MISSED_GRACE_MS);
+  const lookback = new Date(now.getTime() - MISSED_LOOKBACK_MS);
+  // Same reason as the reminder query: claimed rows are excluded in SQL, not
+  // in the loop, so they can never fill the batch.
+  const unclaimedMissed = or(isNull(meetings.missedNotifiedForScheduledAt), ne(meetings.missedNotifiedForScheduledAt, meetings.scheduledAt));
 
   const neverStarted = await db
     .select()
     .from(meetings)
     .where(
-      and(isNull(meetings.cancelledAt), isNull(meetings.startedAt), lt(meetings.scheduledAt, staleThreshold))
+      and(
+        isNull(meetings.cancelledAt),
+        isNull(meetings.startedAt),
+        lt(meetings.scheduledAt, staleThreshold),
+        gt(meetings.scheduledAt, lookback),
+        unclaimedMissed
+      )
     )
-    .limit(BATCH_SIZE * 2);
+    .orderBy(asc(meetings.scheduledAt))
+    .limit(BATCH_SIZE);
 
   const endedWithoutCreator = await db
     .select()
@@ -162,6 +192,9 @@ export async function processMissedMeetings(): Promise<{ processed: number }> {
       and(
         isNull(meetings.cancelledAt),
         lt(meetings.scheduledAt, staleThreshold),
+        gt(meetings.scheduledAt, lookback),
+        unclaimedMissed,
+        isNotNull(meetings.endedAt),
         notExists(
           db
             .select()
@@ -170,7 +203,8 @@ export async function processMissedMeetings(): Promise<{ processed: number }> {
         )
       )
     )
-    .limit(BATCH_SIZE * 2);
+    .orderBy(asc(meetings.scheduledAt))
+    .limit(BATCH_SIZE);
 
   const candidates = [...neverStarted, ...endedWithoutCreator.filter((m) => m.endedAt)];
   const seen = new Set<string>();

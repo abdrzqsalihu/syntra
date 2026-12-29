@@ -23,6 +23,8 @@ export type WorkspaceAction =
   | "member.invite"
   | "member.remove"
   | "member.changeRole"
+  | "member.leave"
+  | "workspace.transferOwnership"
   | "auditLog.read"
   | "meeting.cancel";
 
@@ -38,6 +40,9 @@ const MATRIX: Record<WorkspaceAction, readonly WorkspaceRole[]> = {
   // finer-grained rule the matrix can't express -- an admin may never target
   // another admin or the owner, only the owner can.
   "member.changeRole": ["owner", "admin"],
+  // Anyone but the owner may leave; the owner transfers ownership first.
+  "member.leave": ["admin", "member"],
+  "workspace.transferOwnership": ["owner"],
   "auditLog.read": ["owner", "admin"],
   "meeting.cancel": ["owner", "admin"],
 };
@@ -86,7 +91,9 @@ export async function getWorkspaceMembership(
       and(
         eq(workspaceMembers.workspaceId, workspaceId),
         eq(workspaceMembers.userId, userId),
-        isNull(workspaces.deletedAt)
+        isNull(workspaces.deletedAt),
+        // A workspace suspended by a platform admin is closed to everyone, like a deleted one.
+        isNull(workspaces.suspendedAt)
       )
     )
     .limit(1);

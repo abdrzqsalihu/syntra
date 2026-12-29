@@ -17,7 +17,6 @@ import {
 import {
   Circle,
   Copy,
-  LayoutGrid,
   LogOut,
   MessageSquare,
   Mic,
@@ -40,9 +39,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -162,10 +158,36 @@ export function ShareKey() {
   );
 }
 
+/**
+ * Recording is started through the server (role and plan allowance checked
+ * there) and stopped directly through Stream. Hosts and meeting admins hold
+ * the stop grant, which is what shows the control.
+ */
+function useRecordingControl() {
+  const { isAwaitingResponse, isCallRecordingInProgress } = useToggleCallRecording();
+  const { meetingId, moderation } = useMeetingInfo();
+  const { toast } = useToast();
+  const [starting, setStarting] = useState(false);
+  const start = async () => {
+    if (starting) return;
+    setStarting(true);
+    try {
+      const r = await moderation.startRecording(meetingId);
+      if (!r.ok) toast({ title: "Couldn't start recording", description: r.message, variant: "destructive" });
+      else toast({ title: "Recording started", description: "Everyone in the call can see it's on. Make sure they're happy to be recorded." });
+    } catch {
+      toast({ title: "Couldn't start recording", description: "Try again in a moment.", variant: "destructive" });
+    } finally {
+      setStarting(false);
+    }
+  };
+  return { start, isAwaitingResponse: isAwaitingResponse || starting, isCallRecordingInProgress };
+}
+
 export function RecordKey({ onStopRequest }: { onStopRequest: () => void }) {
-  const { toggleCallRecording, isAwaitingResponse, isCallRecordingInProgress } = useToggleCallRecording();
+  const { start, isAwaitingResponse, isCallRecordingInProgress } = useRecordingControl();
   return (
-    <Restricted requiredGrants={[OwnCapability.START_RECORD_CALL, OwnCapability.STOP_RECORD_CALL]}>
+    <Restricted requiredGrants={[OwnCapability.STOP_RECORD_CALL]}>
       <Hint label={isAwaitingResponse ? "One moment…" : isCallRecordingInProgress ? "Stop recording" : "Record this meeting"}>
         <ConsoleKey
           legend={isCallRecordingInProgress ? "Stop" : "Record"}
@@ -173,7 +195,7 @@ export function RecordKey({ onStopRequest }: { onStopRequest: () => void }) {
           tone={isCallRecordingInProgress ? "live" : "idle"}
           pressed={isCallRecordingInProgress}
           disabled={isAwaitingResponse}
-          onClick={() => (isCallRecordingInProgress ? onStopRequest() : toggleCallRecording())}
+          onClick={() => (isCallRecordingInProgress ? onStopRequest() : start())}
         >
           {isCallRecordingInProgress ? <Square className="!h-3.5 !w-3.5" fill="currentColor" /> : <Circle />}
         </ConsoleKey>
@@ -379,7 +401,7 @@ export function MoreSheet({
 }) {
   const share = useScreenShare();
   const copy = useCopyInvite();
-  const { toggleCallRecording, isAwaitingResponse, isCallRecordingInProgress } = useToggleCallRecording();
+  const { start, isAwaitingResponse, isCallRecordingInProgress } = useRecordingControl();
   const close = () => onOpenChange(false);
   const tile =
     "flex h-[84px] flex-col items-center justify-center gap-2 rounded-2xl bg-tile ring-1 ring-inset ring-hairline text-[12px] text-content transition-colors active:scale-[0.98] disabled:opacity-35 [&_svg]:h-5 [&_svg]:w-5";
@@ -398,14 +420,14 @@ export function MoreSheet({
               </button>
             </Restricted>
           )}
-          <Restricted requiredGrants={[OwnCapability.START_RECORD_CALL, OwnCapability.STOP_RECORD_CALL]}>
+          <Restricted requiredGrants={[OwnCapability.STOP_RECORD_CALL]}>
             <button
               className={tile + (isCallRecordingInProgress ? " text-danger" : "")}
               disabled={isAwaitingResponse}
               onClick={() => {
                 close();
                 if (isCallRecordingInProgress) onStopRecording();
-                else toggleCallRecording();
+                else start();
               }}
             >
               {isCallRecordingInProgress ? <Square fill="currentColor" /> : <Circle />}

@@ -1,12 +1,11 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
 
 import { db } from "@/lib/db";
 import { meetings } from "@/lib/db/schema";
 import { ensureMeetingCode, isMeetingCode, meetingIdForCode } from "@/lib/meeting-code";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export type ResolvedMeeting = { id: string; code: string | null; isPersonal: boolean };
 
@@ -22,9 +21,7 @@ export type ResolvedMeeting = { id: string; code: string | null; isPersonal: boo
  * enumerated quickly.
  */
 export async function resolveMeeting(param: string): Promise<ResolvedMeeting | null> {
-  const h = await headers();
-  const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "local";
-  if (!rateLimit(`resolve-meeting:${ip}`, 120, 60_000)) return null;
+  if (!(await rateLimit(`resolve-meeting:${await clientIp()}`, 120, 60_000))) return null;
 
   const value = decodeURIComponent(param).trim().toLowerCase();
 

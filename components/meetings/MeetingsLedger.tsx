@@ -202,7 +202,7 @@ export default function MeetingsLedger({
         </label>
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Panel data-enter className="min-w-0">
           <div ref={list}>
             {failed ? (

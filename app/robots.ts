@@ -12,7 +12,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/sign-up"],
+        allow: ["/", "/pricing", "/sign-up", "/terms", "/privacy"],
         disallow: [
           "/api/",
           "/dashboard",
@@ -25,6 +25,7 @@ export default function robots(): MetadataRoute.Robots {
           "/previous",
           "/accept-invite",
           "/sign-in",
+          "/admin",
         ],
       },
     ],
