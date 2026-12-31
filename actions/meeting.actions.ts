@@ -2,6 +2,7 @@
 
 import { currentUser } from "@clerk/nextjs/server";
 import {
+  admissionsFor,
   cancelRequestFor,
   createMeetingFor,
   ensurePersonalRoomFor,
@@ -12,6 +13,7 @@ import {
   removeFromMeetingFor,
   respondToRequestFor,
   setCohostFor,
+  setRejoinFor,
   meetingLimitsFor,
   prepareToJoinFor,
   startRecordingFor,
@@ -225,8 +227,8 @@ export async function ensurePersonalRoom() {
   return { id, code };
 }
 
-export async function getMeetingAccess(callId: string): Promise<MeetingAccess> {
-  return getAccessFor(await requireUser(), callId);
+export async function getMeetingAccess(callId: string, arriving = false): Promise<MeetingAccess> {
+  return getAccessFor(await requireUser(), callId, arriving === true);
 }
 
 export async function requestToJoin(callId: string): Promise<MeetingAccess> {
@@ -239,6 +241,16 @@ export async function cancelJoinRequest(callId: string) {
 
 export async function respondToJoinRequest(callId: string, guestId: string, allow: boolean) {
   return respondToRequestFor(await requireUser(), callId, guestId, allow);
+}
+
+/** Host or meeting admin: who is at the door, and who was turned away. Null for anyone else. */
+export async function getAdmissions(callId: string) {
+  return admissionsFor(await requireUser(), callId);
+}
+
+/** Host or meeting admin: let someone turned away ask again, or keep them out. */
+export async function setCanRejoin(callId: string, targetId: string, allow: boolean) {
+  return setRejoinFor(await requireUser(), callId, targetId, allow === true);
 }
 
 // ——— Meeting-level administration (this call only; never workspace roles) ———

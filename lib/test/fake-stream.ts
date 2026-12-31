@@ -26,6 +26,7 @@ export type FakeCall = {
   endedAt: Date | null;
   recording: boolean;
   files: File[];
+  blocked: Set<string>;
   /** Files Stream still lists but no longer has. */
   missing: Set<string>;
   limits: Record<string, unknown>;
@@ -37,7 +38,7 @@ export const stream = {
   /** Next calls of a method that fail: a status, or null for no answer. */
   failures: new Map<string, (number | null)[]>(),
   add(id: string, ownerId: string): FakeCall {
-    const c: FakeCall = { id, ownerId, members: [{ user_id: ownerId, role: "admin" }], inCall: [], sessionStartedAt: null, endedAt: null, recording: false, files: [], missing: new Set(), limits: {} };
+    const c: FakeCall = { id, ownerId, members: [{ user_id: ownerId, role: "admin" }], inCall: [], sessionStartedAt: null, endedAt: null, recording: false, files: [], blocked: new Set(), missing: new Set(), limits: {} };
     this.calls.set(id, c);
     return c;
   },
@@ -80,16 +81,25 @@ const call = (id: string) => ({
     const c = step("get", id);
     return { call: callResponse(c), members: c.members.slice(0, r?.members_limit ?? 25) };
   }),
-  queryMembers: async (r: { filter_conditions: { user_id: string } }) => ({ members: step("queryMembers", id).members.filter((m) => m.user_id === r.filter_conditions.user_id) }),
+  queryMembers: async (r: { filter_conditions: { user_id?: string; role?: string } }) => {
+    const { user_id, role } = r.filter_conditions;
+    return { members: step("queryMembers", id).members.filter((m) => (user_id === undefined || m.user_id === user_id) && (role === undefined || m.role === role)) };
+  },
   update: async (r: { settings_override?: { limits?: Record<string, unknown> } }) => {
     Object.assign(step("update", id).limits, r.settings_override?.limits);
   },
   updateCallMembers: async (r: { update_members?: Member[]; remove_members?: string[] }) => {
     const c = step("updateCallMembers", id);
-    for (const m of r.update_members ?? []) c.members = [...c.members.filter((x) => x.user_id !== m.user_id), m];
+    // As Stream does: what isn't sent is gone, `custom` included.
+    for (const m of r.update_members ?? []) c.members = [...c.members.filter((x) => x.user_id !== m.user_id), { custom: {}, ...m }];
     c.members = c.members.filter((m) => !r.remove_members?.includes(m.user_id));
   },
-  blockUser: async () => void step("blockUser", id),
+  blockUser: async (r: { user_id: string }) => {
+    const c = step("blockUser", id);
+    c.blocked.add(r.user_id);
+    c.inCall = c.inCall.filter((p) => p.user.id !== r.user_id);
+  },
+  unblockUser: async (r: { user_id: string }) => void step("unblockUser", id).blocked.delete(r.user_id),
   muteUsers: async () => void step("muteUsers", id),
   end: async () => {
     const c = step("end", id);

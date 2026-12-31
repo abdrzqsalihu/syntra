@@ -11,6 +11,7 @@ import { MonitorUp, Pin, PinOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AvatarStack } from "@/components/ui/bits";
+import { mainShare, shareOrder, type LayoutId } from "@/lib/call-layout";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,7 +34,7 @@ import { cn } from "@/lib/utils";
  * so tiles don't jump around -- only the speaker layout follows the voice.
  * Double-click any tile to pin it as the focus (local to you).
  */
-export type LayoutId = "gallery" | "stage" | "filmstrip" | "sidebyside" | "speaker" | "presentation" | "spotlight" | "compact";
+export type { LayoutId };
 
 export const LAYOUT_KEY = "syntra-layout";
 
@@ -186,6 +187,30 @@ function useLastSpeaker(people: StreamVideoParticipant[]) {
   return people.find((p) => p.sessionId === id) ?? null;
 }
 
+/** Everyone presenting, and whose screen has the main area. Usually one person; two can start at the same moment. */
+function useShares(people: StreamVideoParticipant[]) {
+  const [selected, select] = useState<string | null>(null);
+  const order = useRef<string[]>([]);
+  const shares = people.filter((p) => hasScreenShare(p));
+  order.current = shareOrder(order.current, shares.map((p) => p.sessionId));
+  const main = mainShare(order.current, selected);
+  return { sharer: shares.find((p) => p.sessionId === main) ?? null, others: shares.filter((p) => p.sessionId !== main), select };
+}
+
+/** Another shared screen, small: press it to bring it to the main area. */
+function ShareTile({ p, onSelect, className }: { p: StreamVideoParticipant; onSelect: () => void; className?: string }) {
+  return (
+    <div className={cn("relative min-h-0 min-w-0 overflow-hidden rounded-2xl", className)}>
+      <ParticipantView participant={p} trackType="screenShareTrack" muteAudio ParticipantViewUI={null} className="!h-full !w-full [&_video]:!object-contain" />
+      <button onClick={onSelect} className="absolute inset-0 z-[3] flex items-end rounded-2xl p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand" aria-label={`Show ${p.name || "someone"}'s screen`}>
+        <span className="flex max-w-full items-center gap-1.5 rounded-full bg-black/65 px-2 py-1 text-[11px] font-semibold text-white">
+          <MonitorUp className="h-3 w-3 shrink-0" /> <span className="truncate">{p.name || "Someone"}&apos;s screen</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
 function Tile({ p, screen = false, className, label = true }: { p: StreamVideoParticipant; screen?: boolean; className?: string; label?: boolean }) {
   const call = useCall();
   const pinned = !!p.pin;
@@ -194,7 +219,7 @@ function Tile({ p, screen = false, className, label = true }: { p: StreamVideoPa
       className={cn("group/tile relative min-h-0 min-w-0 overflow-hidden rounded-2xl", className)}
       onDoubleClick={() => (pinned ? call?.unpin(p.sessionId) : call?.pin(p.sessionId))}
     >
-      <ParticipantView participant={p} trackType={screen ? "screenShareTrack" : "videoTrack"} muteAudio ParticipantViewUI={label ? undefined : null} className="!h-full !w-full" />
+      <ParticipantView participant={p} trackType={screen ? "screenShareTrack" : "videoTrack"} muteAudio ParticipantViewUI={label ? undefined : null} className={cn("!h-full !w-full", screen && "[&_video]:!object-contain")} />
       {screen && (
         <span className="pointer-events-none absolute left-3 top-3 z-[3] flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11.5px] font-semibold text-white">
           <MonitorUp className="h-3.5 w-3.5" /> {p.name || "Someone"} is presenting
@@ -263,21 +288,25 @@ function Grid({ people, share, compact = false }: { people: StreamVideoParticipa
   );
 }
 
-function Strip({ people, className, vertical = false }: { people: StreamVideoParticipant[]; className?: string; vertical?: boolean }) {
-  if (!people.length) return null;
+/** Small tiles in a line. `vertical` is a rail beside the main area on wide screens, and a row under it on phones. */
+function Strip({ people, className, vertical = false, first }: { people: StreamVideoParticipant[]; className?: string; vertical?: boolean; first?: ReactNode }) {
+  if (!people.length && !first) return null;
   return (
-    <div className={cn("flex shrink-0 gap-2 overscroll-contain", vertical ? "flex-col overflow-y-auto" : "justify-center overflow-x-auto", className)}>
+    <div className={cn("flex shrink-0 gap-2 overscroll-contain", vertical ? "overflow-x-auto md:flex-col md:overflow-y-auto md:overflow-x-hidden" : "justify-center overflow-x-auto", className)}>
+      {first}
       {people.map((p) => (
-        <Tile key={p.sessionId} p={p} className={vertical ? "aspect-video w-full shrink-0" : "aspect-video h-full shrink-0"} />
+        <Tile key={p.sessionId} p={p} className={vertical ? RAIL_TILE : "aspect-video h-full shrink-0"} />
       ))}
     </div>
   );
 }
 
+const RAIL_TILE = "aspect-video h-full shrink-0 md:h-auto md:w-full";
+
 export default function CallLayout({ layout }: { layout: LayoutId }) {
   const people = useStableParticipants();
   const speaker = useLastSpeaker(people);
-  const sharer = people.find((p) => hasScreenShare(p)) ?? null;
+  const { sharer, others: otherShares, select } = useShares(people);
   const pinned = people.find((p) => p.pin) ?? null;
   const firstRemote = people.find((p) => !p.isLocalParticipant) ?? people[0] ?? null;
 
@@ -356,7 +385,14 @@ export default function CallLayout({ layout }: { layout: LayoutId }) {
           <div className="min-h-0 min-w-0 flex-1">
             <Tile p={sharer} screen className="h-full" />
           </div>
-          <Strip people={people} vertical className="h-[22%] md:h-full md:w-[20%] md:min-w-[170px]" />
+          <Strip
+            people={people}
+            vertical
+            first={otherShares.map((p) => (
+              <ShareTile key={`${p.sessionId}-screen`} p={p} onSelect={() => select(p.sessionId)} className={RAIL_TILE} />
+            ))}
+            className="h-[22%] md:h-full md:w-[20%] md:min-w-[170px]"
+          />
         </div>
       );
 

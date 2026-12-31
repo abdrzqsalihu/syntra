@@ -1,38 +1,20 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
-import {
-  DeviceSelectorAudioInput,
-  DeviceSelectorAudioOutput,
-  DeviceSelectorVideo,
-  VideoPreview,
-  useCall,
-  useCallStateHooks,
-} from "@stream-io/video-react-sdk";
-import { ArrowLeft, ArrowRight, Copy, Mic, MicOff, Settings2, Video, VideoOff } from "lucide-react";
+import { useCall, useCallStateHooks } from "@stream-io/video-react-sdk";
+import { ArrowLeft, ArrowRight, Copy, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { releaseDevices } from "@/components/meeting/releaseDevices";
-import { Avatar, AvatarStack } from "@/components/ui/bits";
+import { AvatarStack } from "@/components/ui/bits";
 import { useToast } from "@/hooks/use-toast";
 import { dur, ease, gsap, prefersReducedMotion, pulse, useEntrance } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
+import { DeviceNotice, DevicePickers, DeviceStage, useDevices } from "./DeviceSetup";
 import { useMeetingInfo } from "./MeetingContext";
-import MicLevel from "./MicLevel";
 import { StudioFrame, StudioHeader } from "./StudioChrome";
-
-function Unlit({ name, image, message }: { name: string; image?: string; message: string }) {
-  return (
-    <div className="flex size-full flex-col items-center justify-center gap-4 bg-[radial-gradient(ellipse_at_50%_40%,rgb(var(--sy-sheet)),rgb(var(--sy-canvas))_70%)]">
-      <span className="rounded-full p-1.5 ring-1 ring-white/10">
-        <Avatar name={name} src={image} size={96} />
-      </span>
-      <p className="text-[13px] font-semibold text-content-3">{message}</p>
-    </div>
-  );
-}
 
 /**
  * The lobby: your preview large on the left; on the right, in the same open
@@ -46,7 +28,7 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
   const call = useCall();
   const { user } = useUser();
   const { toast } = useToast();
-  const { link, meetingId, moderation } = useMeetingInfo();
+  const { link, meetingId, moderation, setup } = useMeetingInfo();
   const [joining, setJoining] = useState(false);
   const [devices, setDevices] = useState(false);
   const joinedRef = useRef(false);
@@ -57,21 +39,21 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
 
   if (!call) throw new Error("Lobby must be rendered inside <StreamCall>");
 
-  const { useMicrophoneState, useCameraState, useCallCustomData, useCallSession, useCallCreatedBy } = useCallStateHooks();
-  const mic = useMicrophoneState();
-  const cam = useCameraState();
+  const { useCallCustomData, useCallSession, useCallCreatedBy } = useCallStateHooks();
+  const own = useDevices();
+  const { start } = own;
   const custom = useCallCustomData();
   const session = useCallSession();
   const createdBy = useCallCreatedBy();
 
   useEffect(() => {
-    call.camera.enable().catch(() => {});
-    call.microphone.enable().catch(() => {});
+    // As they were left in the waiting room, or both on.
+    start(setup.current ?? undefined);
     // Leaving the lobby without joining must turn the camera and mic back off.
     return () => {
       if (!joinedRef.current) releaseDevices(call);
     };
-  }, [call]);
+  }, [call, start, setup]);
 
   useEffect(() => {
     if (!mirror.current || prefersReducedMotion()) return;
@@ -81,9 +63,6 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
 
   const name = user?.fullName || user?.username || "You";
   const title = (custom?.description as string | undefined) || "Meeting";
-  const micOff = mic.optionsAwareIsMute || !mic.hasBrowserPermission;
-  const camOff = cam.optionsAwareIsMute || !cam.hasBrowserPermission;
-  const blocked = !mic.hasBrowserPermission || !cam.hasBrowserPermission;
   const inside = (session?.participants ?? []).filter((p) => p.user.id !== call.currentUserId);
   const hostName = createdBy?.name || createdBy?.id;
 
@@ -125,12 +104,6 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
     }
   };
 
-  // Ask for the camera and microphone again (after the visitor unblocks them, or to re-prompt).
-  const retryDevices = () => {
-    call.camera.enable().catch(() => {});
-    call.microphone.enable().catch(() => {});
-  };
-
   const copyLink = async () => {
     await navigator.clipboard.writeText(link);
     pulse(copyRef.current);
@@ -151,52 +124,12 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
 
       <main ref={scope} className="relative mx-auto grid w-full max-w-[1400px] flex-1 content-center gap-6 px-4 pb-36 pt-2 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pb-10">
         <section aria-label="Camera preview" className="min-w-0">
-          <div ref={mirror} className="relative aspect-[4/5] origin-center overflow-hidden rounded-[20px] bg-sheet ring-1 ring-inset ring-hairline sm:aspect-video">
-            <VideoPreview
-              className="!h-full !w-full [&_video]:!h-full [&_video]:!w-full [&_video]:object-cover"
-              DisabledVideoPreview={() => <Unlit name={name} image={user?.imageUrl} message="Camera is off" />}
-              NoCameraPreview={() => <Unlit name={name} image={user?.imageUrl} message="No camera found" />}
-              StartingCameraPreview={() => <Unlit name={name} image={user?.imageUrl} message="Starting camera…" />}
-            />
-            <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-full bg-black/55 py-1.5 pl-1.5 pr-3 text-white backdrop-blur">
-              <Avatar name={name} src={user?.imageUrl} size={24} />
-              <span className="text-[12.5px] font-semibold">{name}</span>
-            </div>
-            <div className="pointer-events-none absolute right-4 top-4 flex h-9 items-center rounded-full bg-black/55 px-3 backdrop-blur">
-              <MicLevel />
-            </div>
-            <div className="absolute inset-x-0 bottom-4 flex justify-center gap-2">
-              <button
-                onClick={() => mic.microphone.toggle()}
-                disabled={!mic.hasBrowserPermission || mic.isTogglePending}
-                className={cn("grid h-12 w-12 place-items-center rounded-full backdrop-blur transition-colors disabled:opacity-40", micOff ? "bg-danger text-white" : "bg-black/55 text-white hover:bg-black/70")}
-                aria-label={micOff ? "Unmute microphone" : "Mute microphone"}
-              >
-                {micOff ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-              </button>
-              <button
-                onClick={() => cam.camera.toggle()}
-                disabled={!cam.hasBrowserPermission || cam.isTogglePending}
-                className={cn("grid h-12 w-12 place-items-center rounded-full backdrop-blur transition-colors disabled:opacity-40", camOff ? "bg-danger text-white" : "bg-black/55 text-white hover:bg-black/70")}
-                aria-label={camOff ? "Turn camera on" : "Turn camera off"}
-              >
-                {camOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
-              </button>
-              <button onClick={() => setDevices((v) => !v)} className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-white backdrop-blur lg:hidden" aria-label="Audio and video settings" aria-pressed={devices}>
-                <Settings2 className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
-          {blocked && (
-            <div role="alert" className="mt-3 flex flex-col gap-3 rounded-[14px] border border-warn/25 bg-warn/[0.08] px-4 py-3.5 sm:flex-row sm:items-center">
-              <p className="flex-1 text-[13.5px] leading-relaxed text-content-2">
-                <span className="font-medium text-warn">Camera or microphone blocked.</span> Allow access from the icon in your browser&apos;s address bar so people can see and hear you.
-              </p>
-              <button type="button" onClick={retryDevices} className="h-9 shrink-0 rounded-[10px] border border-hairline-strong px-3.5 text-[13px] font-medium text-content transition-colors hover:bg-content/[0.05]">
-                Ask again
-              </button>
-            </div>
-          )}
+          <DeviceStage ref={mirror} devices={own} name={name} image={user?.imageUrl} className="aspect-[4/5] sm:aspect-video">
+            <button type="button" onClick={() => setDevices((v) => !v)} className="grid h-12 w-12 place-items-center rounded-full bg-black/55 text-white backdrop-blur lg:hidden" aria-label="Audio and video settings" aria-pressed={devices}>
+              <Settings2 className="h-5 w-5" />
+            </button>
+          </DeviceStage>
+          <DeviceNotice devices={own} />
         </section>
 
         <section ref={side} className="flex min-w-0 flex-col lg:py-2">
@@ -220,9 +153,7 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
 
           <div data-enter className={cn("mt-6 space-y-4 lg:block", devices ? "block" : "hidden")}>
             <p className="text-[13px] font-medium text-content-2">Devices</p>
-            <DeviceSelectorAudioInput visualType="dropdown" title="Microphone" />
-            <DeviceSelectorVideo visualType="dropdown" title="Camera" />
-            <DeviceSelectorAudioOutput visualType="dropdown" title="Speaker" speakerTestVisible={false} />
+            <DevicePickers />
           </div>
 
           <div data-enter className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-hairline bg-canvas p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:static lg:mt-auto lg:border-0 lg:bg-transparent lg:p-0 lg:pt-6">

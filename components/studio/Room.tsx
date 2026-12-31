@@ -1,9 +1,11 @@
 "use client";
 
 import { CallingState, ParticipantsAudio, useCall, useCallStateHooks } from "@stream-io/video-react-sdk";
-import { Copy, LogOut, MessageSquare, MoreHorizontal, NotebookPen, PanelRightClose, PanelRightOpen, Settings2, Users } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Copy, LogOut, MessageSquare, MoreHorizontal, NotebookPen, PanelRightClose, PanelRightOpen, Settings2, UserPlus, Users } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
+import { getGuestAccess } from "@/actions/guest.actions";
+import { getMeetingAccess } from "@/actions/meeting.actions";
 import { BrandTile, DotMark } from "@/components/brand/DotMark";
 import Loader from "@/components/Loader";
 import { releaseDevices } from "@/components/meeting/releaseDevices";
@@ -11,6 +13,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Hint } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useToast } from "@/hooks/use-toast";
+import { layoutReducer, shownLayout } from "@/lib/call-layout";
 import { timecode } from "@/lib/format";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
 import { useNow } from "@/lib/useNow";
@@ -30,6 +33,7 @@ import {
   type CallLayoutType,
   type PanelTab,
 } from "./Console";
+import { AdmissionsProvider, useAdmissions } from "./Admissions";
 import EndScreen from "./EndScreen";
 import { useMeetingInfo } from "./MeetingContext";
 import KnockBanner from "./KnockBanner";
@@ -41,6 +45,49 @@ import StudioPanel from "./StudioPanel";
 import { useTimeLimits } from "./useTimeLimits";
 
 const PANEL_W = 380;
+
+/** Someone is waiting: always in the header until they're answered, and opens the list. */
+function WaitingPill({ onOpen }: { onOpen: () => void }) {
+  const n = useAdmissions().knocks.filter((k) => k.kind === "waiting").length;
+  if (!n) return null;
+  return (
+    <button onClick={onOpen} aria-label={`${n} waiting to join. Review`} className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-brand/20 px-3 text-[12.5px] font-bold text-content ring-1 ring-inset ring-brand/40 transition-colors hover:bg-brand/30">
+      <UserPlus className="h-4 w-4" /> {n} <span className="hidden sm:inline">waiting</span>
+    </button>
+  );
+}
+
+/** Presentation while someone shares their screen, your own layout otherwise (lib/call-layout.ts). */
+function useCallLayout() {
+  const { useHasOngoingScreenShare, useCallCallingState } = useCallStateHooks();
+  const presenting = useHasOngoingScreenShare();
+  const joined = useCallCallingState() === CallingState.JOINED;
+  const [state, dispatch] = useReducer(layoutReducer, presenting, (sharing) => {
+    let chosen: LayoutId = "gallery"; // nobody dominates the stage unless you choose a layout that does
+    try {
+      const v = localStorage.getItem(LAYOUT_KEY) as LayoutId | null;
+      if (v && LAYOUTS.some((l) => l.id === v)) chosen = v;
+    } catch {}
+    return { chosen, override: null, sharing };
+  });
+
+  useLayoutEffect(() => {
+    if (presenting) return dispatch({ type: "sharing", on: true });
+    // While reconnecting, Stream briefly lists nobody: that isn't the end of
+    // the presentation. Nor is the moment between two presenters.
+    if (!joined) return;
+    const t = setTimeout(() => dispatch({ type: "sharing", on: false }), 1200);
+    return () => clearTimeout(t);
+  }, [presenting, joined]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, state.chosen);
+    } catch {}
+  }, [state.chosen]);
+
+  return [shownLayout(state), (layout: CallLayoutType) => dispatch({ type: "pick", layout })] as const;
+}
 
 /**
  * The room: a header with the meeting and its link, the stage as the hero,
@@ -64,21 +111,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
   const now = useNow(1000);
   const copyInvite = useCopyInvite();
 
-  // Gallery by default: nobody dominates the stage unless you choose a layout that does.
-  const [layout, setLayoutState] = useState<LayoutId>(() => {
-    try {
-      const v = localStorage.getItem(LAYOUT_KEY) as LayoutId | null;
-      return v && LAYOUTS.some((l) => l.id === v) ? v : "gallery";
-    } catch {
-      return "gallery";
-    }
-  });
-  const setLayout = (l: CallLayoutType) => {
-    setLayoutState(l);
-    try {
-      localStorage.setItem(LAYOUT_KEY, l);
-    } catch {}
-  };
+  const [layout, setLayout] = useCallLayout();
   const { unread } = useChat();
   const [panel, setPanel] = useState<PanelTab | null>(null);
   const [panelOpenDesktop, setPanelOpenDesktop] = useState(true);
@@ -86,6 +119,8 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
   const [endedForAll, setEndedForAll] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const choseToLeave = useRef(false);
   const [ticker, setTicker] = useState<{ id: number; text: string } | null>(null);
 
   const { useCallCallingState, useCallCustomData, useIsCallRecordingInProgress, useParticipantCount, useParticipants, useRemoteParticipants, useCallSession, useCallEndedAt } = useCallStateHooks();
@@ -128,8 +163,21 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
     if (hasLeft && call) releaseDevices(call);
   }, [hasLeft, call]);
 
+  // To someone who was removed, Stream reports a lost connection or an ended call, so the reason comes from our own record.
+  useEffect(() => {
+    if (!hasLeft || !call || choseToLeave.current) return;
+    let current = true;
+    (guest ? getGuestAccess : getMeetingAccess)(call.id)
+      .then((access) => current && setRemoved(access.status === "denied" && !!access.removed))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [hasLeft, call, guest]);
+
   const leave = useCallback(async () => {
     if (!call) return;
+    choseToLeave.current = true;
     await call.leave().catch((e) => console.error(e));
     await releaseDevices(call);
   }, [call]);
@@ -138,6 +186,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
     if (!call) return;
     try {
       await call.endCall();
+      choseToLeave.current = true;
       setEndedForAll(true);
       await call.leave().catch(() => {});
       await releaseDevices(call);
@@ -220,7 +269,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
   const title = (custom?.description as string | undefined) || (isPersonal ? "Your room" : "Meeting");
 
   if (hasLeft) {
-    return <EndScreen meetingId={call?.id ?? ""} title={title} ended={endedForAll || !!endedAt} secondsInRoom={Math.round((Date.now() - joinedAt.current) / 1000)} guest={guest} />;
+    return <EndScreen meetingId={call?.id ?? ""} title={title} ended={!removed && (endedForAll || !!endedAt)} removed={removed} secondsInRoom={Math.round((Date.now() - joinedAt.current) / 1000)} guest={guest} />;
   }
   if (callingState === CallingState.JOINING || callingState === CallingState.IDLE) return <Loader fullscreen label="Joining the call…" />;
 
@@ -235,10 +284,15 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
     if (isDesktop) setPanelOpenDesktop(true);
     else setPanel("chat");
   };
+  const openPeople = () => {
+    setTab("people");
+    if (isDesktop) setPanelOpenDesktop(true);
+    else setPanel("people");
+  };
   const url = link;
 
-
   return (
+    <AdmissionsProvider title={title} onOpen={openPeople}>
     <section className="surface-studio flex h-dvh w-full flex-col gap-3 overflow-hidden bg-canvas p-3 text-content" aria-label={title}>
       {/* ——— header ——— */}
       <header className="flex shrink-0 items-center gap-3 pt-[env(safe-area-inset-top)]">
@@ -258,6 +312,8 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
             </span>
           </p>
         </div>
+
+        <WaitingPill onOpen={openPeople} />
 
         {isRecording && (
           <span ref={tally} role="status" className="flex items-center gap-2 rounded-full bg-danger/15 py-1.5 pl-2 pr-3 text-danger ring-1 ring-inset ring-danger/30">
@@ -299,7 +355,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-panel bg-sheet p-2 ring-1 ring-inset ring-hairline">
-            <KnockBanner />
+            <KnockBanner onReview={openPeople} />
             {/* One audio element per remote person, independent of what's on screen. */}
             <ParticipantsAudio participants={remoteParticipants} />
             <div className="h-full">
@@ -402,5 +458,6 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
         {isRecording ? "This meeting is being recorded." : ""}
       </span>
     </section>
+    </AdmissionsProvider>
   );
 }

@@ -1,19 +1,22 @@
 "use client";
 
 import { useCall } from "@stream-io/video-react-sdk";
-import { ArrowUp, Bell, Lock, X } from "lucide-react";
+import { ArrowUp, Lock, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { guestNotesState, guestSetNotesVisibility } from "@/actions/guest.actions";
 import { createNote, getNotesState, setNotesVisibility, type NotesState } from "@/actions/notes.actions";
+import { LinkPreviews, MessageText } from "@/components/chat/MessageText";
 import NotesAccess from "@/components/record/NotesAccess";
 import { Avatar } from "@/components/ui/bits";
+import DesktopAlerts from "@/components/ui/DesktopAlerts";
 import { useToast } from "@/hooks/use-toast";
 import { usePolling } from "@/hooks/usePolling";
 import { clock } from "@/lib/format";
 import { dur, ease, enterRow, gsap, prefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
+import { useAdmissions } from "./Admissions";
 import { useChat } from "./ChatState";
 import type { PanelTab } from "./Console";
 import { useMeetingInfo } from "./MeetingContext";
@@ -54,12 +57,13 @@ function Composer({ value, onChange, onSend, placeholder, busy, multiline }: { v
 
 function Chat() {
   const { messages, isMine, send, setVisible } = useChat();
+  const { meetingId } = useMeetingInfo();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
-  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("unsupported");
   const list = useRef<HTMLDivElement>(null);
   const seen = useRef<Set<string>>(new Set());
   const first = useRef(true);
+  const atEnd = useRef(true);
 
   // While this tab is on screen, arriving messages count as read.
   useEffect(() => {
@@ -67,19 +71,22 @@ function Chat() {
     return () => setVisible(false);
   }, [setVisible]);
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) setPerm(Notification.permission);
-  }, []);
-
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
     const fresh = messages.filter((m) => !seen.current.has(m.id));
     fresh.forEach((m) => seen.current.add(m.id));
+    if (!fresh.length) return; // the same messages read again: leave whoever is reading further up where they are
+    const follow = first.current || atEnd.current || fresh.some(isMine);
     if (!first.current) fresh.forEach((m) => enterRow(el.querySelector(`[data-msg="${m.id}"]`)));
+    if (follow) el.scrollTo({ top: el.scrollHeight, behavior: first.current || prefersReducedMotion() ? "auto" : "smooth" });
     first.current = false;
-    el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-  }, [messages]);
+  }, [messages, isMine]);
+
+  // A preview that arrives late makes its message taller; stay at the end if that's where you were.
+  const onPreview = useCallback(() => {
+    if (atEnd.current) list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, []);
 
   const submit = async () => {
     const text = body.trim();
@@ -93,19 +100,15 @@ function Chat() {
 
   return (
     <div className="flex h-full flex-col">
-      {perm === "default" && (
-        <button
-          onClick={() =>
-            Notification.requestPermission()
-              .then(setPerm)
-              .catch(() => {})
-          }
-          className="mx-4 mb-1 flex items-center gap-2 rounded-full bg-sunken px-3 py-1.5 text-[11.5px] font-semibold text-content-2 ring-1 ring-inset ring-hairline hover:text-content"
-        >
-          <Bell className="h-3.5 w-3.5" /> Get desktop alerts when you&apos;re in another tab
-        </button>
-      )}
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+      <DesktopAlerts className="mx-4 mb-1">Get desktop alerts when you&apos;re in another tab</DesktopAlerts>
+      <div
+        ref={list}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+      >
         {messages.length === 0 ? (
           <p className="pt-12 text-center text-[13px] text-content-3">No messages yet. Everything said here is saved with the meeting.</p>
         ) : (
@@ -128,8 +131,9 @@ function Chat() {
                         mine ? "rounded-tr-md bg-brand/[0.16] text-content ring-1 ring-inset ring-brand/30" : "rounded-tl-md bg-sunken text-content ring-1 ring-inset ring-hairline"
                       )}
                     >
-                      {m.body}
+                      <MessageText body={m.body} />
                     </p>
+                    <LinkPreviews meetingId={meetingId} messageId={m.id} body={m.body} onSize={onPreview} />
                   </div>
                 </li>
               );
@@ -270,8 +274,9 @@ export default function StudioPanel({
   participantCount: number;
 }) {
   const { unread } = useChat();
+  const waiting = useAdmissions().knocks.filter((k) => k.kind === "waiting").length;
   const tabs: { id: PanelTab; label: string; badge?: number }[] = [
-    { id: "people", label: `People · ${participantCount}` },
+    { id: "people", label: `People · ${participantCount}`, badge: waiting },
     { id: "chat", label: "Chat", badge: unread.length },
     { id: "notes", label: "Notes" },
   ];

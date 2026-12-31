@@ -17,6 +17,7 @@ import { resolveMeeting, type ResolvedMeeting } from "@/actions/meeting-link.act
 import Loader from "@/components/Loader";
 import AccessGate, { type AccessApi } from "@/components/meeting/AccessGate";
 import JoinScreen from "@/components/meeting/JoinScreen";
+import { BackgroundEffect } from "@/components/studio/Background";
 import Lobby from "@/components/studio/Lobby";
 import { MeetingProvider } from "@/components/studio/MeetingContext";
 import Room from "@/components/studio/Room";
@@ -40,6 +41,7 @@ const MeetingContent = ({ id, guest = false }: { id: string; guest?: boolean }) 
     <main className="surface-studio h-dvh w-full bg-canvas">
       <StreamCall call={call}>
         <StreamTheme className="syntra-call h-full">
+          <BackgroundEffect />
           {!inRoom ? <Lobby guest={guest} onJoined={() => setInRoom(true)} /> : <Room guest={guest} />}
         </StreamTheme>
       </StreamCall>

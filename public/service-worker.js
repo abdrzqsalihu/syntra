@@ -52,6 +52,9 @@ self.addEventListener("notificationclick", (event) => {
   const target = new URL(event.notification.data?.url || "/dashboard", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      // Already open there (a call, say): bring it forward. Navigating would reload it and leave the call.
+      const open = wins.find((w) => w.url === target);
+      if (open) return open.focus();
       for (const w of wins) {
         if (new URL(w.url).origin === self.location.origin && "focus" in w) {
           w.navigate(target);
