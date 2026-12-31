@@ -1,12 +1,13 @@
 "use client";
 
 import { hasAudio, hasVideo, useCall, useCallStateHooks, type StreamVideoParticipant } from "@stream-io/video-react-sdk";
-import { Mic, MicOff, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, Video, VideoOff, VolumeX } from "lucide-react";
-import { useState } from "react";
+import { Bell, BellOff, Mic, MicOff, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, Video, VideoOff, VolumeX } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { setMeetingAdmin } from "@/actions/meeting.actions";
 import { Avatar } from "@/components/ui/bits";
 import { Button } from "@/components/ui/button";
+import DesktopAlerts from "@/components/ui/DesktopAlerts";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -17,8 +18,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import type { AdmissionPerson } from "@/lib/admission";
+import { clock } from "@/lib/format";
+import { joinSoundOn, playKnock, setJoinSound } from "@/lib/knock-sound";
 import { cn } from "@/lib/utils";
 
+import { useAdmissions } from "./Admissions";
 import { useMeetingRole } from "./Console";
 import { useMeetingInfo } from "./MeetingContext";
 
@@ -42,6 +47,108 @@ function RoleBadge({ role }: { role: "host" | "admin" | null }) {
       </span>
     );
   return null;
+}
+
+const KIND = { guest: "Guest", account: "Syntra account", workspace: "Workspace member" } as const;
+
+/** People who have asked to join and are still outside, until someone answers. */
+function WaitingList() {
+  const { knocks, answer } = useAdmissions();
+  const [sound, setSound] = useState(true);
+  useEffect(() => setSound(joinSoundOn()), []);
+  const waiting = knocks.filter((k) => k.kind === "waiting");
+  if (!waiting.length) return null;
+  return (
+    <section aria-label="Waiting to join" className="mx-2 mt-2 rounded-2xl bg-sunken p-2 ring-1 ring-inset ring-hairline">
+      <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
+        <h3 className="text-[12.5px] font-bold text-content">Waiting to join · {waiting.length}</h3>
+        <button
+          onClick={() => {
+            setSound(!sound);
+            setJoinSound(!sound);
+            if (!sound) playKnock();
+          }}
+          aria-pressed={sound}
+          aria-label="Sound for join requests"
+          title={sound ? "Sound on" : "Sound off"}
+          className="grid h-8 w-8 place-items-center rounded-full text-content-3 transition-colors hover:text-content"
+        >
+          {sound ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+        </button>
+      </div>
+      <ul>
+        {waiting.map((k) => {
+          const { name, image, kind, previously, at } = k.person;
+          return (
+            <li key={k.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-1.5 py-2">
+              <Avatar name={name} src={image} size={34} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-bold text-content">{name}</span>
+                <span className="block truncate text-[12px] text-content-3">
+                  {previously === "removed" ? <span className="font-semibold text-warn">Removed earlier</span> : previously === "declined" ? "Turned down earlier" : KIND[kind]}
+                  {at && <> · {clock(new Date(at))}</>}
+                </span>
+              </span>
+              <span className="flex gap-1.5">
+                <Button variant="soft" size="sm" onClick={() => answer(k, false)} aria-label={`Deny ${name}`}>
+                  Deny
+                </Button>
+                <Button size="sm" onClick={() => answer(k, true)} aria-label={`Let ${name} in`}>
+                  Let in
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <DesktopAlerts className="mx-1.5 mb-1 mt-1">Get desktop alerts for join requests</DesktopAlerts>
+    </section>
+  );
+}
+
+/** Where someone who was turned away stands now, in words. */
+function standing(p: AdmissionPerson, here: boolean): string {
+  const at = p.at ? ` ${clock(new Date(p.at))}` : "";
+  if (p.state === "admitted") return here ? "Back in the meeting" : "Let back in, not here now";
+  if (p.state === "restored") return "Can ask to join, hasn't asked yet";
+  if (p.triedAt) return `Tried to come back ${clock(new Date(p.triedAt))}`;
+  return p.state === "blocked" ? `Removed${at} · can't rejoin` : `Turned down${at} · can't ask again`;
+}
+
+/** Everyone removed or turned down in this meeting, and whether they may ask to come back. */
+function TurnedAway({ here }: { here: Set<string> }) {
+  const { turnedAway, setCanRejoin, busy } = useAdmissions();
+  if (!turnedAway.length) return null;
+  const out = turnedAway.filter((p) => p.state !== "admitted").length;
+  return (
+    <section aria-label="Removed participants" className="mt-2 border-t border-hairline px-2 pb-2 pt-3">
+      <h3 className="px-2.5 text-[12.5px] font-bold text-content">Removed participants{out > 0 && ` · ${out}`}</h3>
+      {out > 0 && <p className="px-2.5 pt-0.5 text-[12px] leading-snug text-content-3">They stay out until you let them ask again, and then wait for you to let them in.</p>}
+      <ul className="mt-1">
+        {turnedAway.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 rounded-2xl px-2.5 py-2.5">
+            <Avatar name={p.name} src={p.image} size={34} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13.5px] font-bold text-content">{p.name}</span>
+              <span className="block text-[12px] leading-snug text-content-3">
+                {KIND[p.kind]} · {standing(p, here.has(p.id))}
+              </span>
+            </span>
+            {p.state === "restored" && (
+              <Button variant="soft" size="sm" disabled={busy === p.id} onClick={() => setCanRejoin(p.id, p.name, false)} aria-label={`Keep ${p.name} out`}>
+                Keep out
+              </Button>
+            )}
+            {(p.state === "blocked" || p.state === "declined") && (
+              <Button variant="soft" size="sm" disabled={busy === p.id} onClick={() => setCanRejoin(p.id, p.name, true)} aria-label={`Let ${p.name} ask to join again`}>
+                Let them ask
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /**
@@ -105,7 +212,9 @@ export default function PeoplePanel() {
         </div>
       )}
 
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <WaitingList />
+      <ul className="px-2 py-2">
         {people.map((p) => {
           const name = p.name || p.userId;
           const role = roleOf(p.userId);
@@ -179,12 +288,14 @@ export default function PeoplePanel() {
           );
         })}
       </ul>
+      <TurnedAway here={new Set(people.map((p) => p.userId))} />
+      </div>
 
       <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <DialogContent className="surface-studio">
           <DialogHeader>
             <DialogTitle>Remove {confirm?.name}?</DialogTitle>
-            <DialogDescription>They&apos;ll be taken out of the call and can&apos;t rejoin this meeting with the same link.</DialogDescription>
+            <DialogDescription>They&apos;ll be taken out of the call and can&apos;t come back unless you let them ask to join again.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setConfirm(null)}>

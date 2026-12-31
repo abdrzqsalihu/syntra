@@ -31,6 +31,7 @@ import { createNote, deleteNote, getNotesState, setNotesVisibility, type NotesSt
 import NotesAccess from "./NotesAccess";
 import RescheduleDialog from "./RescheduleDialog";
 import { createTask, deleteTask, listMeetingTasks, updateTaskStatus } from "@/actions/tasks.actions";
+import { LinkPreviews, MessageText } from "@/components/chat/MessageText";
 import PageSkeleton from "@/components/paper/PageSkeleton";
 import { WorkspaceGlyph } from "@/components/ui/bits";
 import { Avatar, Empty, Panel, PanelHeader, Pill } from "@/components/ui/bits";
@@ -469,7 +470,10 @@ export default function MeetingRecord({
                       <p className="text-[11.5px] text-content-3">
                         <span className="font-semibold text-content-2">{m.authorName}</span> · {clock(m.createdAt)}
                       </p>
-                      <p className="mt-1 w-fit max-w-full break-words rounded-2xl rounded-tl-md bg-sunken px-3.5 py-2 text-[13px] leading-relaxed text-content ring-1 ring-inset ring-hairline">{m.body}</p>
+                      <p className="mt-1 w-fit max-w-full break-words rounded-2xl rounded-tl-md bg-sunken px-3.5 py-2 text-[13px] leading-relaxed text-content ring-1 ring-inset ring-hairline">
+                        <MessageText body={m.body} />
+                      </p>
+                      <LinkPreviews meetingId={meeting.id} messageId={m.id} body={m.body} className="max-w-[420px]" />
                     </div>
                   </li>
                 ))}

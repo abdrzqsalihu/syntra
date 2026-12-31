@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { guests } from "@/lib/db/schema";
 import { createGuestToken, GUEST_COOKIE_MAX_AGE_S, guestCookieName, verifyGuestToken } from "@/lib/guestSession";
 import {
+  admissionsFor,
   cancelRequestFor,
   meetingRoleFor,
   muteInMeetingFor,
@@ -16,6 +17,7 @@ import {
   getAccessFor,
   peekMeetingInfo,
   requestToJoinFor,
+  setRejoinFor,
   type MeetingAccess,
   type MeetingUser,
   meetingLimitsFor,
@@ -49,15 +51,14 @@ async function readGuest(meetingId: string): Promise<MeetingUser | null> {
   return { id: row.id, name: row.name };
 }
 
-export async function getGuestAccess(meetingId: string): Promise<MeetingAccess> {
+export async function getGuestAccess(meetingId: string, arriving = false): Promise<MeetingAccess> {
   const guest = await readGuest(meetingId);
   if (!guest) return peekMeetingInfo(meetingId); // no session yet -- AccessGate prompts for a name
-  return getAccessFor(guest, meetingId);
+  return getAccessFor(guest, meetingId, arriving === true);
 }
 
 export async function startGuestRequest(meetingId: string, name: string): Promise<MeetingAccess> {
   const trimmed = name.trim().slice(0, 60);
-  if (!trimmed) throw new Error("Name is required");
 
   // This is the one unauthenticated, no-cookie-yet write path in the app.
   // Limited per visitor (so one person spamming a link can't lock real
@@ -70,6 +71,7 @@ export async function startGuestRequest(meetingId: string, name: string): Promis
 
   let guest = await readGuest(meetingId);
   if (!guest) {
+    if (!trimmed) throw new Error("Name is required"); // someone coming back is already known
     const [row] = await db.insert(guests).values({ name: trimmed }).returning({ id: guests.id, name: guests.name });
     guest = { id: row.id, name: row.name };
 
@@ -117,6 +119,17 @@ export async function guestRespondToJoinRequest(meetingId: string, targetId: str
   const guest = await readGuest(meetingId);
   if (!guest) throw new Error("No guest session for this meeting");
   return respondToRequestFor(guest, meetingId, targetId, allow);
+}
+
+export async function guestAdmissions(meetingId: string) {
+  const guest = await readGuest(meetingId);
+  return guest ? admissionsFor(guest, meetingId) : null;
+}
+
+export async function guestSetCanRejoin(meetingId: string, targetId: string, allow: boolean) {
+  const guest = await readGuest(meetingId);
+  if (!guest) throw new Error("No guest session for this meeting");
+  return setRejoinFor(guest, meetingId, targetId, allow === true);
 }
 
 export async function guestRemoveFromMeeting(meetingId: string, targetId: string) {

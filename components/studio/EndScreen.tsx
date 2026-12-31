@@ -19,12 +19,15 @@ export default function EndScreen({
   meetingId,
   title,
   ended,
+  removed = false,
   secondsInRoom,
   guest,
 }: {
   meetingId: string;
   title: string;
   ended: boolean;
+  /** The host took them out of the meeting. */
+  removed?: boolean;
   secondsInRoom: number;
   guest: boolean;
 }) {
@@ -40,18 +43,19 @@ export default function EndScreen({
 
   const home = guest ? "/" : "/dashboard";
   const time = secondsInRoom > 30 ? `You were in for ${durationWords(secondsInRoom)}.` : "";
-  const body =
-    !guest && record
+  const body = removed
+    ? "The host took you out of this meeting. You can only come back if they allow it."
+    : !guest && record
       ? `${time} The chat, notes and decisions are on the meeting's page, and the recording appears there once it's processed.`.trim()
       : time || "Thanks for joining.";
 
   return (
     <JoinScreen
-      stateKey={ended ? "ended" : "left"}
+      stateKey={ended ? "ended" : removed ? "removed" : "left"}
       label={title}
       homeHref={home}
       tone="stop"
-      status={ended ? "Meeting ended" : "You left the meeting"}
+      status={ended ? "Meeting ended" : removed ? "Removed by the host" : "You left the meeting"}
       title={title}
       body={body}
       link={ended ? undefined : link}
@@ -71,7 +75,7 @@ export default function EndScreen({
             onClick={() => window.location.reload()}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-[12px] border border-hairline-strong px-6 text-[15px] font-medium text-content transition-[background-color,transform] duration-150 hover:bg-content/[0.05] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
           >
-            <RotateCcw className="h-4 w-4" aria-hidden /> Rejoin
+            <RotateCcw className="h-4 w-4" aria-hidden /> {removed ? "Check if you can come back" : "Rejoin"}
           </button>
         )}
       </div>

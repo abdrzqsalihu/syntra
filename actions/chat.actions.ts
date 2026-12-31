@@ -4,14 +4,10 @@ import { currentUser } from "@clerk/nextjs/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { getGuestIdentity } from "@/actions/guest.actions";
-import { upsertUserFromClerk } from "@/lib/clerk-sync";
-import { displayNameOf } from "@/lib/display-name";
+import { canUseChat, resolveActor } from "@/lib/chat-access";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, messages, notifications } from "@/lib/db/schema";
-import { requireMeetingContext } from "@/lib/meeting-continuity-access";
 import { ensureMeetingCode } from "@/lib/meeting-code";
-import { streamClient } from "@/lib/meetingAccess";
 import { pushToUser } from "@/lib/push";
 
 /**
@@ -21,44 +17,9 @@ import { pushToUser } from "@/lib/push";
  * events sent by the client, with polling as the fallback -- no second
  * messaging system.
  *
- * Works for both a signed-in user and an account-free guest: the actor is
- * resolved from the session that's already established (Clerk, or the
- * guest's own meeting-scoped cookie), never from a client-supplied id.
+ * Works for both a signed-in user and an account-free guest. Who is asking and
+ * whether they may use the chat is decided in lib/chat-access.ts.
  */
-async function resolveActor(meetingId: string): Promise<{ id: string | null; streamId: string; name: string; kind: "user" | "guest" }> {
-  const clerkUser = await currentUser();
-  if (clerkUser) {
-    await upsertUserFromClerk(db, clerkUser);
-    return { id: clerkUser.id, streamId: clerkUser.id, name: displayNameOf(clerkUser), kind: "user" };
-  }
-  const guest = await getGuestIdentity(meetingId);
-  if (!guest) throw new Error("No session for this meeting");
-  return { id: null, streamId: guest.id, name: guest.name, kind: "guest" }; // guests have no users row to key messages.author_id to
-}
-
-/**
- * Who may read and write a meeting's chat: workspace members (or a personal
- * meeting's creator), or anyone the host admitted to the call -- members and
- * guests alike. Checked on every read and write.
- */
-async function canUseChat(meetingId: string, actor: { id: string | null; streamId: string; kind: "user" | "guest" }) {
-  if (actor.kind === "user" && actor.id) {
-    const ok = await requireMeetingContext(db, meetingId, actor.id).then(
-      () => true,
-      () => false
-    );
-    if (ok) return true;
-  }
-  try {
-    const res = await streamClient().video.call("default", meetingId).get({ members_limit: 100 });
-    if (res.call.created_by?.id === actor.streamId) return true;
-    const me = res.members.find((m) => m.user_id === actor.streamId);
-    return !!me && me.role !== "pending";
-  } catch {
-    return false;
-  }
-}
-
 const sendMessageInput = z.object({ meetingId: z.string().min(1), body: z.string().trim().min(1).max(2000) });
 
 export async function sendMessage(

@@ -1,8 +1,9 @@
 "use client";
 
+import { useUser } from "@clerk/nextjs";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cancelJoinRequest, getMeetingAccess, requestToJoin } from "@/actions/meeting.actions";
 import { DotMark } from "@/components/brand/DotMark";
@@ -12,9 +13,11 @@ import { usePolling } from "@/hooks/usePolling";
 import type { MeetingAccess } from "@/lib/meetingAccess";
 
 import JoinScreen from "./JoinScreen";
+import WaitingSetup from "./WaitingSetup";
 
 export type AccessApi = {
-  get: (callId: string) => Promise<MeetingAccess>;
+  // `arriving`: the link was just opened, as opposed to checking again.
+  get: (callId: string, arriving?: boolean) => Promise<MeetingAccess>;
   // `name` is only used by the guest api, to create the guest identity on
   // the first request -- the signed-in api ignores it.
   request: (callId: string, name?: string) => Promise<MeetingAccess>;
@@ -80,10 +83,13 @@ export default function AccessGate({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
+  const { user } = useUser();
 
+  const arriving = useRef(true);
   const refresh = useCallback(async () => {
     try {
-      setAccess(await api.get(callId));
+      setAccess(await api.get(callId, arriving.current));
+      arriving.current = false;
       setFailed(false);
     } catch (e) {
       console.error(e);
@@ -98,6 +104,9 @@ export default function AccessGate({
   // While waiting, check whether the host has answered. Also in a hidden tab:
   // people look at something else while they wait, and should still be let in.
   usePolling(refresh, 2000, { enabled: access?.status === "pending", immediate: false, whileHidden: () => true });
+
+  // Turned away: the host may still let them ask again.
+  usePolling(refresh, 10_000, { enabled: access?.status === "denied", immediate: false });
 
   const homeWord = "Back to Syntra";
 
@@ -177,12 +186,18 @@ export default function AccessGate({
         label={access.title}
         homeHref={homeHref}
         tone="stop"
-        status="Request declined"
+        status={access.removed ? "Removed from this meeting" : "Request declined"}
         title={access.title}
         body={
-          <>
-            {access.hostName} didn&apos;t let you in this time. If you think that&apos;s a mistake, get in touch with them directly.
-          </>
+          access.removed ? (
+            <>
+              {access.hostName} took you out of this meeting, so you can&apos;t rejoin. If they let you ask again, you can do it from this page.
+            </>
+          ) : (
+            <>
+              {access.hostName} didn&apos;t let you in this time. If you think that&apos;s a mistake, get in touch with them directly.
+            </>
+          )
         }
         link={link}
       >
@@ -205,11 +220,12 @@ export default function AccessGate({
         title={access.title}
         body={
           <>
-            {access.hostName} can see you&apos;re waiting. Keep this page open; you&apos;ll go straight into the meeting as soon as they let you in.
+            {access.hostName} can see you&apos;re waiting. Keep this page open; you can join as soon as they let you in.
           </>
         }
         link={link}
       >
+        <WaitingSetup hostName={access.hostName} name={user?.fullName || user?.username || name.trim() || "You"} />
         <button
           type="button"
           className={`${secondary} w-full sm:w-auto`}
@@ -230,7 +246,9 @@ export default function AccessGate({
     );
 
   // status: "none". Not yet admitted -- and, for a guest, not yet named either.
-  const nameMissing = requiresName && name.trim().length === 0;
+  // Someone coming back has already given theirs.
+  const askName = requiresName && !access.returning;
+  const nameMissing = askName && name.trim().length === 0;
   const knock = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (busy || nameMissing) return;
@@ -253,20 +271,22 @@ export default function AccessGate({
       status={`Hosted by ${access.hostName}`}
       title={access.title}
       body={
-        requiresName
+        access.returning
+          ? `You can ask to join again. ${access.hostName} will see you're waiting, and decides whether to let you in.`
+          : requiresName
           ? `Tell ${access.hostName} who you are, and they'll let you in. You don't need an account.`
           : `${access.hostName} lets people in one at a time. Ask, and they'll see you're waiting.`
       }
       link={link}
     >
       <form onSubmit={knock} className="flex flex-col gap-3">
-        {requiresName && (
+        {askName && (
           <label htmlFor="guest-name" className="text-[13px] font-medium text-content-2">
             Your name
           </label>
         )}
         <div className="flex flex-col gap-3 sm:flex-row">
-          {requiresName && (
+          {askName && (
             <input
               id="guest-name"
               autoFocus
@@ -278,7 +298,7 @@ export default function AccessGate({
               className="h-12 w-full min-w-0 rounded-[12px] border border-hairline bg-sheet sm:flex-1 px-4 text-[15px] text-content outline-none transition-[border-color,outline-color] placeholder:text-content-3 hover:border-hairline-strong focus:border-brand focus:outline focus:outline-[3px] focus:outline-brand/20"
             />
           )}
-          <button type="submit" className={`${primary} ${requiresName ? "sm:w-auto" : "sm:self-start"} w-full`} disabled={busy || nameMissing}>
+          <button type="submit" className={`${primary} ${askName ? "sm:w-auto" : "sm:self-start"} w-full`} disabled={busy || nameMissing}>
             {busy ? "Asking…" : "Ask to join"}
             <ArrowRight className="h-4 w-4" aria-hidden />
           </button>

@@ -45,6 +45,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Hint } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 
+import { BackgroundPicker } from "./Background";
 import { useMeetingInfo } from "./MeetingContext";
 import { LAYOUTS, LayoutPreview, type LayoutId } from "./Layouts";
 import { ConsoleKey } from "./StudioChrome";
@@ -293,7 +294,11 @@ export function LeaveKey({ isPersonal, onLeave, onEnd, compact }: { isPersonal: 
 
 /** The layout grid: a mini diagram, a name and a one-line hint for each composition. */
 export function LayoutPicker({ layout, onPick }: { layout: LayoutId; onPick: (l: LayoutId) => void }) {
+  const { useHasOngoingScreenShare } = useCallStateHooks();
+  const presenting = useHasOngoingScreenShare();
   return (
+    <>
+    {presenting && <p className="mb-2.5 px-1 text-[12px] text-content-3">Someone is presenting. What you pick now lasts until they stop, then your usual layout comes back.</p>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {LAYOUTS.map((l) => {
         const on = l.id === layout;
@@ -318,6 +323,7 @@ export function LayoutPicker({ layout, onPick }: { layout: LayoutId; onPick: (l:
         );
       })}
     </div>
+    </>
   );
 }
 
@@ -359,6 +365,7 @@ export function DevicesSheet({ open, onOpenChange, side }: { open: boolean; onOp
           <DeviceSelectorAudioInput visualType="dropdown" title="Microphone" />
           <DeviceSelectorVideo visualType="dropdown" title="Camera" />
           <DeviceSelectorAudioOutput visualType="dropdown" title="Speaker" />
+          <BackgroundPicker />
         </StreamTheme>
       </SheetContent>
     </Sheet>
