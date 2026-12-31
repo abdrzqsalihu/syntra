@@ -64,6 +64,38 @@ export const billingTransactions = pgTable(
 );
 
 /**
+ * One row per attempt to pay, written before Bachs is asked for a checkout.
+ * The id is the reference and idempotency key sent to Bachs, which accepts
+ * each only once. Never deleted: see lib/billing/attempts.ts for the states.
+ */
+export const checkoutAttempts = pgTable(
+  "checkout_attempts",
+  {
+    id: uuid("id").primaryKey(),
+    ownerType: text("owner_type").$type<"user" | "workspace">().notNull(),
+    ownerId: text("owner_id").notNull(),
+    requestedBy: text("requested_by").notNull(),
+    kind: text("kind").$type<"subscription" | "prepaid" | "prepaid_seats">().notNull(),
+    plan: text("plan").$type<"pro" | "team">().notNull(),
+    interval: text("interval").$type<"month" | "year">().notNull(),
+    seats: integer("seats").notNull(),
+    currency: text("currency").$type<"USD" | "NGN">().notNull(),
+    // Minor units, as priced here. Null for USD, which Bachs prices from its product.
+    amount: integer("amount"),
+    status: text("status").$type<"starting" | "open" | "cancelled" | "superseded" | "failed" | "expired" | "completed">().notNull().default("starting"),
+    checkoutId: text("checkout_id"),
+    // Only while open: anyone holding it can open the checkout.
+    checkoutUrl: text("checkout_url"),
+    lastError: text("last_error"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("checkout_attempts_checkout_id_idx").on(t.checkoutId), index("checkout_attempts_owner_idx").on(t.ownerType, t.ownerId, t.createdAt)]
+);
+
+/**
  * People invited to a scheduled meeting, by email. userId is filled when the
  * email belongs to a Syntra account (then they are admitted without
  * knocking). Guests keep using the waiting room.
@@ -165,5 +197,6 @@ export const adminActions = pgTable(
 );
 
 export type Subscription = typeof subscriptions.$inferSelect;
+export type CheckoutAttempt = typeof checkoutAttempts.$inferSelect;
 export type MeetingInvitee = typeof meetingInvitees.$inferSelect;
 export type CalendarConnection = typeof calendarConnections.$inferSelect;

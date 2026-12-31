@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import {
   addPrepaidSeats,
+  cancelCheckout,
   cancelPlan,
   changeBillingInterval,
   changeTeamPlan,
@@ -169,11 +170,25 @@ export default function BillingPanel({ owner, canManage = true }: { owner: Owner
     if (!returned || handledReturn.current) return;
     handledReturn.current = true;
     if (returned === "success") settle("Payment received. Confirming it with Bachs; your plan updates here in a moment.");
-    else if (returned === "cancelled") toast({ title: "Checkout cancelled", description: "Nothing was charged." });
+    else if (returned === "cancelled") {
+      toast({ title: "Checkout cancelled", description: "Nothing was charged." });
+      const attempt = params.get("attempt");
+      if (attempt) void cancelCheckout({ owner: ownerRef.current, attempt });
+    }
     const next = new URLSearchParams(params.toString());
     next.delete("checkout");
+    next.delete("attempt");
     router.replace(`${pathname}${next.size ? `?${next}` : ""}#billing`, { scroll: false });
   }, [returned, params, pathname, router, settle, toast]);
+
+  // The browser's Back button from checkout can restore this page exactly as it was left, still "Opening checkout…".
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setBusy(null);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   async function run<T>(key: string, fn: () => Promise<Res<T>>, done?: (d: T) => void) {
     if (busy) return;

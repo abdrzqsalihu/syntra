@@ -70,7 +70,7 @@ Dashboard: https://app.bachs.io · Docs: https://docs.bachs.io
 1. Switch to **Live**, create a key, and run `BACHS_API_KEY=sk_live_… pnpm billing:setup-products`.
 2. **Developers → Webhooks → Add endpoint**:
    - URL: `https://syntra.vynix.studio/api/webhooks/bachs`
-   - Events: `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `checkout.completed`
+   - Events: `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `checkout.completed`, `checkout.expired`, `collection.failed`
 3. **Settings → Customer portal**: allow card updates and cancelling.
 4. In Vercel set `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET` and the four `BACHS_PRODUCT_…` variables. Do not set `BACHS_RETURN_BASE_URL` there.
 

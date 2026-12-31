@@ -45,7 +45,7 @@ async function liveSubscription(owner: BillingOwner): Promise<Subscription | nul
     .select()
     .from(subscriptions)
     .where(and(eq(subscriptions.ownerType, owner.type), eq(subscriptions.ownerId, owner.id)))
-    .orderBy(desc(subscriptions.updatedAt));
+    .orderBy(subscriptions.cancelAtPeriodEnd, desc(subscriptions.updatedAt)); // one that renews before one that's ending
   return rows.find((s) => subscriptionIsLive(s)) ?? null;
 }
 
