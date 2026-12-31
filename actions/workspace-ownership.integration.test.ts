@@ -17,6 +17,7 @@ vi.mock("@clerk/nextjs/server", () => ({
   currentUser: () => Promise.resolve(activeUser),
   clerkClient: () =>
     Promise.resolve({
+      users: { getUser: () => Promise.resolve(activeUser) },
       organizations: {
         deleteOrganizationMembership: ({ userId }: { userId: string }) => {
           clerkRemovals.push(userId);

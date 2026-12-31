@@ -27,7 +27,7 @@ Requirements: Node.js, **pnpm**, a Postgres database, and Clerk and Stream accou
 pnpm install
 cp .env.example .env.local   # fill in at least Clerk, Stream, DATABASE_URL, NEXT_PUBLIC_BASE_URL
 pnpm db:migrate              # apply migrations to the database in DATABASE_URL(_UNPOOLED)
-pnpm stream:access           # once per Stream app: roles and grants for the waiting room and recording
+pnpm stream:access --apply   # once per Stream app: roles and grants (without --apply it only shows the changes)
 pnpm dev
 ```
 

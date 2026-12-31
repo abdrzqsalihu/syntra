@@ -33,6 +33,7 @@ vi.mock("@clerk/nextjs/server", () => ({
   currentUser: () => Promise.resolve(activeUser),
   clerkClient: () =>
     Promise.resolve({
+      users: { getUser: () => Promise.resolve(activeUser) },
       organizations: {
         createOrganizationInvitation: () => {
           if (failNextCreate) {

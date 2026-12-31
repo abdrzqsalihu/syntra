@@ -18,7 +18,10 @@ import {
   requestToJoinFor,
   type MeetingAccess,
   type MeetingUser,
+  meetingLimitsFor,
+  prepareToJoinFor,
   startRecordingFor,
+  stopRecordingFor,
 } from "@/lib/meetingAccess";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { entitlementMessage } from "@/lib/billing/entitlements";
@@ -131,6 +134,29 @@ export async function guestStartRecording(meetingId: string): Promise<{ ok: true
   } catch (e) {
     return { ok: false, message: entitlementMessage(e) ?? (e instanceof Error ? e.message : "Couldn't start recording") };
   }
+}
+
+export async function guestStopRecording(meetingId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const guest = await readGuest(meetingId);
+  if (!guest) return { ok: false, message: "No guest session for this meeting" };
+  try {
+    await stopRecordingFor(guest, meetingId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't stop recording" };
+  }
+}
+
+export async function guestPrepareToJoin(meetingId: string): ReturnType<typeof prepareToJoinFor> {
+  const guest = await readGuest(meetingId);
+  if (!guest) return { ok: false, title: "You can't join yet", message: "Your guest session has ended. Ask to join again." };
+  return prepareToJoinFor(guest, meetingId);
+}
+
+export async function guestMeetingLimits(meetingId: string): ReturnType<typeof meetingLimitsFor> {
+  const guest = await readGuest(meetingId);
+  if (!guest) return { endsInS: null, recordingEndsInS: null };
+  return meetingLimitsFor(guest, meetingId);
 }
 
 export async function guestMuteInMeeting(meetingId: string, targetId: string | "all") {

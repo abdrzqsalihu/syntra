@@ -3,13 +3,25 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 import {
+  guestMeetingLimits,
   guestMeetingRole,
   guestMuteInMeeting,
+  guestPrepareToJoin,
   guestRemoveFromMeeting,
   guestRespondToJoinRequest,
   guestStartRecording,
+  guestStopRecording,
 } from "@/actions/guest.actions";
-import { getMyMeetingRole, muteInMeeting, removeFromMeeting, respondToJoinRequest, startMeetingRecording } from "@/actions/meeting.actions";
+import {
+  getMeetingLimits,
+  getMyMeetingRole,
+  muteInMeeting,
+  prepareToJoin,
+  removeFromMeeting,
+  respondToJoinRequest,
+  startMeetingRecording,
+  stopMeetingRecording,
+} from "@/actions/meeting.actions";
 
 /**
  * What the room needs to know about the meeting it's in, beyond Stream state:
@@ -31,10 +43,15 @@ type Moderation = {
   mute: (callId: string, targetId: string | "all") => Promise<void>;
   /** Server-checked (role + plan allowance); returns a message instead of throwing so it reaches the toast intact. */
   startRecording: (callId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  stopRecording: (callId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Asked right before joining: takes a place in the call, or says why there isn't one. */
+  prepareToJoin: (callId: string) => Promise<{ ok: true } | { ok: false; title: string; message: string }>;
+  /** Seconds left in the call and in its recording. Asking also applies a limit that has been reached. */
+  limits: (callId: string) => Promise<{ endsInS: number | null; recordingEndsInS: number | null }>;
 };
 
-const memberModeration: Moderation = { role: getMyMeetingRole, respond: respondToJoinRequest, remove: removeFromMeeting, mute: muteInMeeting, startRecording: startMeetingRecording };
-const guestModeration: Moderation = { role: guestMeetingRole, respond: guestRespondToJoinRequest, remove: guestRemoveFromMeeting, mute: guestMuteInMeeting, startRecording: guestStartRecording };
+const memberModeration: Moderation = { role: getMyMeetingRole, respond: respondToJoinRequest, remove: removeFromMeeting, mute: muteInMeeting, startRecording: startMeetingRecording, stopRecording: stopMeetingRecording, prepareToJoin, limits: getMeetingLimits };
+const guestModeration: Moderation = { role: guestMeetingRole, respond: guestRespondToJoinRequest, remove: guestRemoveFromMeeting, mute: guestMuteInMeeting, startRecording: guestStartRecording, stopRecording: guestStopRecording, prepareToJoin: guestPrepareToJoin, limits: guestMeetingLimits };
 
 const Ctx = createContext<(MeetingInfo & { moderation: Moderation; link: string }) | null>(null);
 

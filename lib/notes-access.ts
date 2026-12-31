@@ -38,7 +38,7 @@ export function memberCanReadNotes(m: Pick<MeetingAcl, "createdBy" | "notesVisib
 
 async function streamMembership(meetingId: string, viewerId: string) {
   try {
-    const res = await streamClient().video.call("default", meetingId).get();
+    const res = await streamClient().video.call("default", meetingId).get({ members_limit: 100 });
     const me = res.members.find((m) => m.user_id === viewerId);
     return { role: me?.role ?? null, members: res.members };
   } catch {

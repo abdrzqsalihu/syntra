@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { markMeetingChatRead } from "@/actions/chat.actions";
 import { listUnreadSince } from "@/actions/notifications.actions";
 import { Avatar } from "@/components/ui/bits";
+import { desktopAlertsAllowed, usePolling } from "@/hooks/usePolling";
 import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
 
 type Alert = { key: string; meetingId: string; meetingTitle: string; senderName: string; preview: string; count: number };
@@ -60,7 +61,8 @@ export default function MessageAlerts() {
       since = new Date(Date.now() - 60_000).toISOString();
     }
     const startedAt = new Date().toISOString();
-    const rows = await listUnreadSince(since).catch(() => []);
+    const rows = await listUnreadSince(since).catch(() => null);
+    if (!rows) return; // not reached (just back online, say): ask for the same stretch next time
     try {
       localStorage.setItem(SINCE_KEY, startedAt);
     } catch {}
@@ -101,17 +103,8 @@ export default function MessageAlerts() {
     }
   }, [dismiss, router]);
 
-  useEffect(() => {
-    check();
-    const t = setInterval(check, POLL_MS);
-    const onFocus = () => check();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener("focus", onFocus);
-      timers.current.forEach((x) => clearTimeout(x));
-    };
-  }, [check]);
+  usePolling(check, POLL_MS, { onFocus: true, whileHidden: desktopAlertsAllowed });
+  useEffect(() => () => timers.current.forEach((x) => clearTimeout(x)), []);
 
   useLayoutEffect(() => {
     if (!box.current || prefersReducedMotion()) return;

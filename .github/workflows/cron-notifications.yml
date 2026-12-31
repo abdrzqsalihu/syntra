@@ -1,7 +1,7 @@
 name: Scheduled jobs (backup caller)
 
 # cron-job.org is the scheduler for production (docs/launch.md, "Scheduled
-# jobs"): it calls /api/cron/frequent every 5 minutes, /hourly and /daily.
+# jobs"): it calls /api/cron/frequent every 15 minutes, /hourly and /daily.
 # This workflow is a best-effort backup for the frequent group only. GitHub
 # delays scheduled runs under load and disables them in repos with no
 # activity for 60 days, so it is not relied on. Calling the same group from
@@ -11,7 +11,7 @@ name: Scheduled jobs (backup caller)
 # step fails harmlessly.
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch: {}
 
 jobs:

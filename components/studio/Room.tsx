@@ -38,6 +38,7 @@ import { ChatProvider, useChat } from "./ChatState";
 import CallLayout, { LAYOUT_KEY, LAYOUTS, type LayoutId } from "./Layouts";
 import MessageToasts from "./MessageToasts";
 import StudioPanel from "./StudioPanel";
+import { useTimeLimits } from "./useTimeLimits";
 
 const PANEL_W = 380;
 
@@ -96,6 +97,7 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
   const participants = useParticipants();
   const session = useCallSession();
   const endedAt = useCallEndedAt();
+  const timeNotice = useTimeLimits(isRecording);
 
   const aside = useRef<HTMLElement>(null);
   const tally = useRef<HTMLSpanElement>(null);
@@ -284,6 +286,12 @@ function RoomInner({ guest = false }: { guest?: boolean }) {
       {disconnected && (
         <div role="status" className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-warn/15 py-2 text-[12.5px] font-bold text-warn">
           <DotMark size={14} animated /> Connection dropped. Reconnecting…
+        </div>
+      )}
+
+      {timeNotice && (
+        <div role="status" className="flex shrink-0 items-center justify-center rounded-full bg-warn/15 px-4 py-2 text-center text-[12.5px] font-bold text-warn">
+          {timeNotice}
         </div>
       )}
 

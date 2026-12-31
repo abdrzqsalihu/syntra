@@ -12,7 +12,6 @@ import {
   defaultReactions,
   useCall,
   useCallStateHooks,
-  useToggleCallRecording,
 } from "@stream-io/video-react-sdk";
 import {
   Circle,
@@ -159,48 +158,64 @@ export function ShareKey() {
 }
 
 /**
- * Recording is started through the server (role and plan allowance checked
- * there) and stopped directly through Stream. Hosts and meeting admins hold
- * the stop grant, which is what shows the control.
+ * Recording starts and stops through the server, which checks the role and
+ * the plan's allowance; nobody can do either straight through Stream. The
+ * control stays busy until Stream reports the change.
  */
 function useRecordingControl() {
-  const { isAwaitingResponse, isCallRecordingInProgress } = useToggleCallRecording();
+  const { useIsCallRecordingInProgress } = useCallStateHooks();
+  const isCallRecordingInProgress = useIsCallRecordingInProgress();
+  const { canModerate } = useMeetingRole();
   const { meetingId, moderation } = useMeetingInfo();
   const { toast } = useToast();
-  const [starting, setStarting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setBusy(false), [isCallRecordingInProgress]);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setTimeout(() => setBusy(false), 15_000);
+    return () => clearTimeout(t);
+  }, [busy]);
   const start = async () => {
-    if (starting) return;
-    setStarting(true);
+    if (busy) return;
+    setBusy(true);
     try {
       const r = await moderation.startRecording(meetingId);
-      if (!r.ok) toast({ title: "Couldn't start recording", description: r.message, variant: "destructive" });
-      else toast({ title: "Recording started", description: "Everyone in the call can see it's on. Make sure they're happy to be recorded." });
+      if (!r.ok) {
+        setBusy(false);
+        toast({ title: "Couldn't start recording", description: r.message, variant: "destructive" });
+      } else toast({ title: "Recording started", description: "Everyone in the call can see it's on. Make sure they're happy to be recorded." });
     } catch {
+      setBusy(false);
       toast({ title: "Couldn't start recording", description: "Try again in a moment.", variant: "destructive" });
-    } finally {
-      setStarting(false);
     }
   };
-  return { start, isAwaitingResponse: isAwaitingResponse || starting, isCallRecordingInProgress };
+  const stop = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await moderation.stopRecording(meetingId).catch(() => ({ ok: false as const, message: "Try again in a moment." }));
+    if (r.ok) return;
+    setBusy(false);
+    toast({ title: "Couldn't stop recording", description: r.message, variant: "destructive" });
+  };
+  return { start, stop, canRecord: canModerate, isAwaitingResponse: busy, isCallRecordingInProgress };
 }
 
 export function RecordKey({ onStopRequest }: { onStopRequest: () => void }) {
-  const { start, isAwaitingResponse, isCallRecordingInProgress } = useRecordingControl();
+  const { start, canRecord, isAwaitingResponse, isCallRecordingInProgress } = useRecordingControl();
+  if (!canRecord) return null;
   return (
-    <Restricted requiredGrants={[OwnCapability.STOP_RECORD_CALL]}>
-      <Hint label={isAwaitingResponse ? "One moment…" : isCallRecordingInProgress ? "Stop recording" : "Record this meeting"}>
-        <ConsoleKey
-          legend={isCallRecordingInProgress ? "Stop" : "Record"}
-          label={isCallRecordingInProgress ? "Stop recording" : "Start recording"}
-          tone={isCallRecordingInProgress ? "live" : "idle"}
-          pressed={isCallRecordingInProgress}
-          disabled={isAwaitingResponse}
-          onClick={() => (isCallRecordingInProgress ? onStopRequest() : start())}
-        >
-          {isCallRecordingInProgress ? <Square className="!h-3.5 !w-3.5" fill="currentColor" /> : <Circle />}
-        </ConsoleKey>
-      </Hint>
-    </Restricted>
+    <Hint label={isAwaitingResponse ? "One moment…" : isCallRecordingInProgress ? "Stop recording" : "Record this meeting"}>
+      <ConsoleKey
+        legend={isCallRecordingInProgress ? "Stop" : "Record"}
+        label={isCallRecordingInProgress ? "Stop recording" : "Start recording"}
+        tone={isCallRecordingInProgress ? "live" : "idle"}
+        pressed={isCallRecordingInProgress}
+        disabled={isAwaitingResponse}
+        onClick={() => (isCallRecordingInProgress ? onStopRequest() : start())}
+      >
+        {isCallRecordingInProgress ? <Square className="!h-3.5 !w-3.5" fill="currentColor" /> : <Circle />}
+      </ConsoleKey>
+    </Hint>
   );
 }
 
@@ -351,7 +366,7 @@ export function DevicesSheet({ open, onOpenChange, side }: { open: boolean; onOp
 }
 
 export function StopRecordingDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { toggleCallRecording, isAwaitingResponse } = useToggleCallRecording();
+  const { stop, isAwaitingResponse } = useRecordingControl();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="surface-studio">
@@ -367,7 +382,7 @@ export function StopRecordingDialog({ open, onOpenChange }: { open: boolean; onO
             variant="danger-solid"
             disabled={isAwaitingResponse}
             onClick={() => {
-              toggleCallRecording();
+              stop();
               onOpenChange(false);
             }}
           >
@@ -401,7 +416,7 @@ export function MoreSheet({
 }) {
   const share = useScreenShare();
   const copy = useCopyInvite();
-  const { start, isAwaitingResponse, isCallRecordingInProgress } = useRecordingControl();
+  const { start, canRecord, isAwaitingResponse, isCallRecordingInProgress } = useRecordingControl();
   const close = () => onOpenChange(false);
   const tile =
     "flex h-[84px] flex-col items-center justify-center gap-2 rounded-2xl bg-tile ring-1 ring-inset ring-hairline text-[12px] text-content transition-colors active:scale-[0.98] disabled:opacity-35 [&_svg]:h-5 [&_svg]:w-5";
@@ -420,7 +435,7 @@ export function MoreSheet({
               </button>
             </Restricted>
           )}
-          <Restricted requiredGrants={[OwnCapability.STOP_RECORD_CALL]}>
+          {canRecord && (
             <button
               className={tile + (isCallRecordingInProgress ? " text-danger" : "")}
               disabled={isAwaitingResponse}
@@ -433,7 +448,7 @@ export function MoreSheet({
               {isCallRecordingInProgress ? <Square fill="currentColor" /> : <Circle />}
               {isCallRecordingInProgress ? "Stop recording" : "Record"}
             </button>
-          </Restricted>
+          )}
           <button className={tile} onClick={() => (copy(), close())}>
             <Copy />
             Copy invite

@@ -1,11 +1,13 @@
 import "server-only";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { createNotificationOnce } from "@/lib/notify";
 import { db } from "@/lib/db";
 import { guests, meetingParticipants, meetings, recordings, users, workspaceMembers, workspaces } from "@/lib/db/schema";
 import { shouldSendMeetingEmails } from "@/lib/email/preferences";
 import { sendTransactionalEmail } from "@/lib/email/resend";
+import { noteJoined, noteLeft, noteSessionEnded, noteSessionStarted } from "@/lib/meeting-limits";
+import { addFile, enforceTake, stopRecordingIn, takeFailed, takeStarted, takeStopped, type StreamFile } from "@/lib/recordings";
 import { callIdFromCid } from "@/lib/stream-webhook";
 
 /**
@@ -52,93 +54,59 @@ async function identityOf(streamUserId: string): Promise<{ userId: string } | { 
   return null;
 }
 
+/** When it happened at Stream, not when it reached us: deliveries can be late and out of order. */
+function eventTime(event: StreamEvent): Date {
+  const d = event.created_at ? new Date(event.created_at) : new Date();
+  return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
+const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
 export async function handleStreamEvent(event: StreamEvent): Promise<void> {
   switch (event.type) {
-    // The first participant actually joined -- the one place startedAt is set.
+    // The first participant actually joined: the meeting's start, and the
+    // start of the clock on its maximum length (lib/meeting-limits.ts).
     case "call.session_started": {
       const callId = callIdFromEvent(event);
       if (!callId) return;
-      await db.update(meetings).set({ startedAt: new Date() }).where(and(eq(meetings.id, callId), isNull(meetings.startedAt)));
+      await noteSessionStarted(callId, text(event.session_id), eventTime(event));
       return;
     }
 
     // Either event can mean "over" depending on how the call ended; each is
-    // idempotent via isNull(endedAt), so neither overwrites the other.
+    // idempotent, so neither overwrites the other. Stream doesn't say whether
+    // a recording ends with its call, so it is stopped explicitly.
     case "call.ended":
     case "call.session_ended": {
       const callId = callIdFromEvent(event);
       if (!callId) return;
-      await db.update(meetings).set({ endedAt: new Date() }).where(and(eq(meetings.id, callId), isNull(meetings.endedAt)));
+      const over = await noteSessionEnded(callId, event.type === "call.session_ended" ? text(event.session_id) : null, eventTime(event));
+      if (over) await stopRecordingIn(callId, "meeting_ended").catch((e) => console.error("stopping the recording of an ended call failed", callId, e)); // the scheduled check retries
       return;
     }
 
-    // Recording began: a placeholder keyed by egress_id until ready/failed
-    // promotes or replaces it (recording_ready reports session_id instead).
-    case "call.recording_started": {
-      const meeting = await mirroredMeeting(callIdFromEvent(event));
-      const egressId = event.egress_id as string | undefined;
-      if (!meeting || !egressId) return;
-      await db.insert(recordings).values({ meetingId: meeting.id, streamRecordingId: egressId, status: "processing" }).onConflictDoNothing();
-      return;
-    }
-
+    // Recordings: every event names its take by egress_id (lib/recordings.ts).
+    case "call.recording_started":
+    case "call.recording_stopped":
     case "call.recording_failed": {
       const meeting = await mirroredMeeting(callIdFromEvent(event));
-      const egressId = event.egress_id as string | undefined;
+      const egressId = text(event.egress_id);
       if (!meeting || !egressId) return;
-      const updated = await db
-        .update(recordings)
-        .set({ status: "failed" })
-        .where(and(eq(recordings.streamRecordingId, egressId), eq(recordings.status, "processing")))
-        .returning({ id: recordings.id });
-      if (updated.length === 0) {
-        // No "started" row (missed or delayed): still record the failure.
-        await db.insert(recordings).values({ meetingId: meeting.id, streamRecordingId: egressId, status: "failed" }).onConflictDoNothing();
-      }
+      if (event.type === "call.recording_started") return takeStarted(meeting, egressId, eventTime(event));
+      if (event.type === "call.recording_failed") return takeFailed(meeting, egressId, eventTime(event));
+      const ready = await takeStopped(meeting, egressId, eventTime(event));
+      if (ready) await notifyRecordingReady(ready);
       return;
     }
 
     case "call.recording_ready": {
       const meeting = await mirroredMeeting(callIdFromEvent(event));
-      const streamRecordingId = event.call_recording?.session_id as string | undefined;
-      if (!meeting || !streamRecordingId) return;
-      // Stored only as a "this recording exists and was playable" marker.
-      // Playback always asks Stream for a fresh URL (lib/recording-access.ts).
-      const url = (event.call_recording?.url as string | undefined) ?? null;
-      const durationS = durationOf(event.call_recording);
-
-      const [existing] = await db
-        .select({ id: recordings.id, status: recordings.status })
-        .from(recordings)
-        .where(eq(recordings.streamRecordingId, streamRecordingId));
-      const alreadyReady = existing?.status === "ready";
-
-      if (existing) {
-        await db.update(recordings).set({ url, durationS, status: "ready", readyAt: new Date() }).where(eq(recordings.id, existing.id));
-      } else {
-        // Promote the latest still-processing placeholder for this meeting
-        // instead of leaving it stuck beside a second, separate row.
-        const [placeholder] = await db
-          .select({ id: recordings.id })
-          .from(recordings)
-          .where(and(eq(recordings.meetingId, meeting.id), eq(recordings.status, "processing")))
-          .orderBy(desc(recordings.createdAt))
-          .limit(1);
-        if (placeholder) {
-          await db
-            .update(recordings)
-            .set({ streamRecordingId, url, durationS, status: "ready", readyAt: new Date() })
-            .where(eq(recordings.id, placeholder.id));
-        } else {
-          await db
-            .insert(recordings)
-            .values({ meetingId: meeting.id, streamRecordingId, url, durationS, status: "ready", readyAt: new Date() })
-            .onConflictDoUpdate({ target: recordings.streamRecordingId, set: { url, durationS, status: "ready", readyAt: new Date() } });
-        }
-      }
-
-      // Per-recipient dedupe keys make this safe to re-run on a retry.
-      if (!alreadyReady) await notifyRecordingReady(meeting.id, streamRecordingId);
+      const file = event.call_recording as StreamFile | undefined;
+      if (!meeting || !file?.session_id || !file.filename) return;
+      const take = await addFile(meeting, file, text(event.egress_id) ?? undefined);
+      // Notified on every pass, not just the first: a retry has to reach whoever
+      // the failed attempt didn't. Dedupe keys per take and person stop repeats.
+      if (take) await notifyRecordingReady(take.id);
       return;
     }
 
@@ -171,6 +139,8 @@ export async function handleStreamEvent(event: StreamEvent): Promise<void> {
             set: { leftAt: null },
           });
       }
+      await noteJoined(meeting, streamUserId, text(event.participant?.user_session_id));
+      await enforceTake(meeting.id);
       return;
     }
 
@@ -185,6 +155,8 @@ export async function handleStreamEvent(event: StreamEvent): Promise<void> {
         .update(meetingParticipants)
         .set({ leftAt: new Date() })
         .where(and(eq(meetingParticipants.meetingId, callId), matches, isNull(meetingParticipants.leftAt)));
+      await noteLeft(callId, streamUserId, text(event.participant?.user_session_id));
+      await enforceTake(callId);
       return;
     }
 
@@ -193,21 +165,15 @@ export async function handleStreamEvent(event: StreamEvent): Promise<void> {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function durationOf(rec: any): number | null {
-  const start = rec?.start_time ? Date.parse(rec.start_time) : NaN;
-  const end = rec?.end_time ? Date.parse(rec.end_time) : NaN;
-  return Number.isFinite(start) && Number.isFinite(end) && end > start ? Math.round((end - start) / 1000) : null;
-}
-
 /**
  * Recipients are "who's authorized to see this meeting" -- workspace members
  * for a workspace meeting, the creator for a personal one. Links point at the
  * meeting's record page, never at a raw recording URL.
  */
-async function notifyRecordingReady(meetingId: string, streamRecordingId: string) {
-  const [meeting] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
-  if (!meeting) return;
+export async function notifyRecordingReady(recordingId: string) {
+  const [row] = await db.select({ meeting: meetings }).from(recordings).innerJoin(meetings, eq(meetings.id, recordings.meetingId)).where(eq(recordings.id, recordingId));
+  if (!row) return;
+  const { meeting } = row;
 
   let wsName: string | null = null;
   let recipientIds: string[];
@@ -230,7 +196,7 @@ async function notifyRecordingReady(meetingId: string, streamRecordingId: string
   const payload = { meetingTitle: meeting.title, workspaceName: wsName, meetingUrl: meetingLink, meetingId: meeting.id };
 
   for (const userId of recipientIds) {
-    const dedupeKey = `recording:${streamRecordingId}:${userId}`;
+    const dedupeKey = `recording:${recordingId}:${userId}`;
     // One recipient's failure must not stop the rest being notified.
     try {
       await createNotificationOnce(userId, "recording_ready", payload, dedupeKey);

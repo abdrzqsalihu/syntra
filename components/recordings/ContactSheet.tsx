@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MyRecording } from "@/actions/library.actions";
 import PageSkeleton from "@/components/paper/PageSkeleton";
-import { Developing, Player } from "@/components/record/RecordingWindow";
+import { Developing, TakePlayer } from "@/components/record/RecordingWindow";
 import { WorkspaceGlyph } from "@/components/ui/bits";
 import { useShell } from "@/components/shell/ShellProvider";
 import { Empty, PageHeader, Panel, Pill } from "@/components/ui/bits";
@@ -340,7 +340,7 @@ export default function ContactSheet({ recordings, failed }: { recordings: MyRec
                   </DialogPrimitive.Close>
                 </div>
                 <div className="grid flex-1 place-items-center px-3 pb-6 sm:px-8">
-                  <div className="w-full max-w-[1200px]">{open.status === "ready" && open.url ? <Player key={open.id} src={open.url} label={open.meetingTitle} /> : <Developing failed={open.status === "failed"} />}</div>
+                  <div className="w-full max-w-[1200px]">{open.status === "ready" && open.url ? <TakePlayer key={open.id} src={open.url} parts={open.parts} label={open.meetingTitle} /> : <Developing failed={open.status === "failed"} />}</div>
                 </div>
               </>
             )}

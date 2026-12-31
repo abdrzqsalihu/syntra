@@ -46,7 +46,7 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
   const call = useCall();
   const { user } = useUser();
   const { toast } = useToast();
-  const { link } = useMeetingInfo();
+  const { link, meetingId, moderation } = useMeetingInfo();
   const [joining, setJoining] = useState(false);
   const [devices, setDevices] = useState(false);
   const joinedRef = useRef(false);
@@ -90,6 +90,13 @@ export default function Lobby({ onJoined, guest = false }: { onJoined: () => voi
   const join = async () => {
     setJoining(true);
     try {
+      // A place in the call is taken on the server first; joining without one ends with being put out again.
+      const place = await moderation.prepareToJoin(meetingId);
+      if (!place.ok) {
+        toast({ title: place.title, description: place.message, variant: "destructive" });
+        setJoining(false);
+        return;
+      }
       await call.join();
       joinedRef.current = true;
       if (prefersReducedMotion() || !mirror.current) return onJoined();

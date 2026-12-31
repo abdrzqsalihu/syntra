@@ -12,7 +12,10 @@ import {
   removeFromMeetingFor,
   respondToRequestFor,
   setCohostFor,
+  meetingLimitsFor,
+  prepareToJoinFor,
   startRecordingFor,
+  stopRecordingFor,
   streamClient,
   type MeetingAccess,
   type MeetingUser,
@@ -202,6 +205,11 @@ export async function cancelMeeting(meetingId: string): Promise<void> {
     .update(meetings)
     .set({ cancelledAt: new Date(), calendarSequence: sql`${meetings.calendarSequence} + 1` })
     .where(eq(meetings.id, meetingId));
+  // Closed at Stream too, so someone already admitted can't open it from there.
+  await streamClient()
+    .video.call("default", meetingId)
+    .end()
+    .catch((e) => console.warn("closing a cancelled call failed", meetingId, e));
   await syncMeetingInvitations(meetingId, "cancel").catch((e) => console.error("cancellation sync failed", meetingId, e));
 }
 
@@ -262,4 +270,23 @@ export async function startMeetingRecording(callId: string): Promise<{ ok: true 
   } catch (e) {
     return { ok: false, message: entitlementMessage(e) ?? (e instanceof Error ? e.message : "Couldn't start recording") };
   }
+}
+
+/** Host or meeting admin: stop the recording. */
+export async function stopMeetingRecording(callId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await stopRecordingFor(await requireUser(), callId);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't stop recording" };
+  }
+}
+
+/** Right before joining: access, time left and a seat in the call. */
+export async function prepareToJoin(callId: string) {
+  return prepareToJoinFor(await requireUser(), callId);
+}
+
+export async function getMeetingLimits(callId: string) {
+  return meetingLimitsFor(await requireUser(), callId);
 }

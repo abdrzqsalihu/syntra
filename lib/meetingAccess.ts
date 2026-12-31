@@ -1,10 +1,25 @@
 import "server-only";
-import { StreamClient } from "@stream-io/node-sdk";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import type { StreamCall } from "@stream-io/node-sdk";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
-import { assertCanRecord, participantLimit } from "@/lib/billing/entitlements";
+import { meetingPlan, participantLimit } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import { meetingInvitees, meetings, users } from "@/lib/db/schema";
+import {
+  enforceLimits,
+  hasSeat,
+  MAX_MEETING_SECONDS,
+  noteSessionStarted,
+  seatsTaken,
+  secondsLeft,
+  SESSION_GAP_MS,
+  streamLimits,
+  syncStreamLimits,
+  takeSeat,
+  type LiveLimits,
+} from "@/lib/meeting-limits";
+import { startTake, stopRecordingIn } from "@/lib/recordings";
+import { kickFromCall, streamCall, streamClient } from "@/lib/stream-client";
 import { getWorkspaceMembership } from "@/lib/workspace-access";
 
 /**
@@ -13,8 +28,9 @@ import { getWorkspaceMembership } from "@/lib/workspace-access";
  *
  * Stream enforces who can join through role grants (see scripts/setup-stream-access.mjs):
  *   admin       the host, added when a meeting is created
+ *   cohost      a meeting admin the host appointed
  *   participant admitted by the host, can join
- *   pending     asked to join, read-only
+ *   pending     asked to join, no permissions
  * Everyone else has no join permission, so the browser cannot bypass this.
  */
 
@@ -30,12 +46,17 @@ async function isCancelled(callId: string) {
   return !!m?.cancelledAt;
 }
 
-export const streamClient = () => {
-  const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY;
-  const apiSecret = process.env.STREAM_SECRET_KEY;
-  if (!apiKey || !apiSecret) throw new Error("Stream credentials are not configured");
-  return new StreamClient(apiKey, apiSecret);
-};
+export { streamClient };
+
+// Stream returns only the first members of a call; nobody admitted may be missed because the list was cut.
+const MEMBERS = 100;
+
+/** One person's membership of a call, wherever they are in its list. */
+async function memberOf(call: StreamCall, members: { user_id: string; role?: string; custom?: Record<string, unknown> }[], userId: string) {
+  const listed = members.find((m) => m.user_id === userId);
+  if (listed || members.length < MEMBERS) return listed;
+  return (await call.queryMembers({ filter_conditions: { user_id: userId }, limit: 1 })).members[0];
+}
 
 export async function createMeetingFor(
   user: MeetingUser,
@@ -51,26 +72,22 @@ export async function createMeetingFor(
       starts_at: input.startsAt ? new Date(input.startsAt) : new Date(),
       custom: { description: input.description || "Instant Meeting" },
       members: [{ user_id: user.id, role: "admin" }],
-      // The plan's participant cap, enforced by Stream itself for everyone in the call.
-      ...(input.maxParticipants ? { settings_override: { limits: { max_participants: input.maxParticipants } } } : {}),
+      // The plan's participant cap and the maximum length, held by Stream itself as well (lib/meeting-limits.ts).
+      ...(input.maxParticipants ? { settings_override: { limits: streamLimits(input.maxParticipants, MAX_MEETING_SECONDS) } } : {}),
     },
   });
   return id;
 }
 
-// Roles that occupy a seat in the call ("cohost" is COHOST_ROLE below).
-const ADMITTED = new Set(["admin", "cohost", "participant"]);
-
 /** The call is at its plan's participant limit. */
 export class MeetingFullError extends Error {}
 
-/** Throws when admitting one more person would exceed the meeting plan's participant cap. */
-async function assertRoomForOneMore(callId: string, members: { role?: string }[]) {
+/** Throws when the call already holds as many people as its plan allows. The seat itself is taken on joining (prepareToJoinFor). */
+async function assertRoomForOneMore(callId: string) {
   const [m] = await db.select({ workspaceId: meetings.workspaceId, createdBy: meetings.createdBy }).from(meetings).where(eq(meetings.id, callId));
   if (!m) return;
   const limit = await participantLimit(m);
-  const admitted = members.filter((x) => x.role && ADMITTED.has(x.role)).length;
-  if (admitted >= limit) throw new MeetingFullError(`The call is full: ${limit} people is the limit on the organiser's plan.`);
+  if ((await seatsTaken(callId)) >= limit) throw new MeetingFullError(`The call is full: ${limit} people is the limit on the organiser's plan.`);
 }
 
 /**
@@ -122,7 +139,7 @@ export async function getAccessFor(user: MeetingUser, callId: string): Promise<M
 
   let res;
   try {
-    res = await call.get();
+    res = await call.get({ members_limit: MEMBERS });
   } catch {
     return { status: "notfound" };
   }
@@ -133,7 +150,7 @@ export async function getAccessFor(user: MeetingUser, callId: string): Promise<M
   if (await isCancelled(callId)) return { status: "cancelled", ...base, isHost: res.call.created_by?.id === user.id };
 
   if (res.call.created_by?.id === user.id) {
-    const me = res.members.find((m) => m.user_id === user.id);
+    const me = await memberOf(call, res.members, user.id);
     if (me?.role !== "admin") {
       await client.upsertUsers([user]);
       await call.updateCallMembers({ update_members: [{ user_id: user.id, role: "admin" }] });
@@ -141,17 +158,12 @@ export async function getAccessFor(user: MeetingUser, callId: string): Promise<M
     return { status: "host", ...base };
   }
 
-  const member = res.members.find((m) => m.user_id === user.id);
+  const member = await memberOf(call, res.members, user.id);
   if (!member) {
     if (await autoAdmitEligible(user.id, callId).catch(() => false)) {
-      try {
-        await assertRoomForOneMore(callId, res.members);
-        await client.upsertUsers([user]);
-        await call.updateCallMembers({ update_members: [{ user_id: user.id, role: "participant" }] });
-        return { status: "member", ...base };
-      } catch {
-        // Full: they wait like anyone else, and the host decides.
-      }
+      await client.upsertUsers([user]);
+      await call.updateCallMembers({ update_members: [{ user_id: user.id, role: "participant" }] });
+      return { status: "member", ...base };
     }
     return { status: "none", ...base };
   }
@@ -195,8 +207,8 @@ export async function requestToJoinFor(user: MeetingUser, callId: string): Promi
 /** Withdraws a user's own pending request. */
 export async function cancelRequestFor(user: MeetingUser, callId: string) {
   const call = streamClient().video.call("default", callId);
-  const res = await call.get();
-  const member = res.members.find((m) => m.user_id === user.id);
+  const res = await call.get({ members_limit: MEMBERS });
+  const member = await memberOf(call, res.members, user.id);
   if (member?.role === "pending") {
     await call.updateCallMembers({ remove_members: [user.id] });
   }
@@ -217,9 +229,9 @@ export type MeetingRoleInfo = { isHost: boolean; isCohost: boolean; hostId: stri
 
 async function roleOf(callId: string, userId: string) {
   const call = streamClient().video.call("default", callId);
-  const res = await call.get();
+  const res = await call.get({ members_limit: MEMBERS });
   const hostId = res.call.created_by?.id ?? null;
-  const me = res.members.find((m) => m.user_id === userId);
+  const me = await memberOf(call, res.members, userId);
   return { call, res, hostId, isHost: hostId === userId, isCohost: me?.role === COHOST_ROLE };
 }
 
@@ -242,11 +254,11 @@ export async function respondToRequestFor(
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const { call, res, isHost, isCohost } = await roleOf(callId, user.id);
   if (!isHost && !isCohost) throw new Error("Only the host or a meeting admin can do this");
-  const guest = res.members.find((m) => m.user_id === guestId);
+  const guest = await memberOf(call, res.members, guestId);
   if (!guest || guest.role !== "pending") return { ok: true };
   if (allow) {
     try {
-      await assertRoomForOneMore(callId, res.members);
+      await assertRoomForOneMore(callId);
     } catch (e) {
       // Returned, not thrown, so the host sees why (server-action errors are hidden in production).
       if (e instanceof MeetingFullError) return { ok: false, message: e.message };
@@ -274,7 +286,7 @@ export async function setCohostFor(user: MeetingUser, callId: string, targetId: 
   const { call, res, isHost, hostId } = await roleOf(callId, user.id);
   if (!isHost) throw new Error("Only the host can change meeting admins");
   if (targetId === hostId) throw new Error("The host's role can't be changed");
-  const target = res.members.find((m) => m.user_id === targetId);
+  const target = await memberOf(call, res.members, targetId);
   if (!target || (target.role !== "participant" && target.role !== COHOST_ROLE)) {
     throw new Error("That person isn't in this meeting");
   }
@@ -292,7 +304,7 @@ export async function removeFromMeetingFor(user: MeetingUser, callId: string, ta
   const { call, res, isHost, isCohost, hostId } = await roleOf(callId, user.id);
   if (!isHost && !isCohost) throw new Error("Only the host or a meeting admin can remove people");
   if (targetId === hostId || targetId === user.id) throw new Error("That person can't be removed");
-  const target = res.members.find((m) => m.user_id === targetId);
+  const target = await memberOf(call, res.members, targetId);
   if (!isHost && target?.role === COHOST_ROLE) throw new Error("Only the host can remove a meeting admin");
 
   await call.updateCallMembers({
@@ -320,16 +332,84 @@ export async function muteInMeetingFor(user: MeetingUser, callId: string, target
 }
 
 /**
- * Host or meeting admin: start recording, after checking the plan's monthly
- * recording allowance server-side. Nobody holds Stream's start-recording
- * grant directly (scripts/setup-stream-access.mjs), so this is the only way
- * a recording starts; stopping stays a direct Stream call.
+ * Host or meeting admin: start or stop recording. Nobody holds Stream's own
+ * start-recording or stop-recording grant (scripts/setup-stream-access.mjs),
+ * so this is the only way in, and the allowance is reserved before Stream is
+ * asked (lib/recordings.ts).
  */
 export async function startRecordingFor(user: MeetingUser, callId: string) {
-  const { call, isHost, isCohost } = await roleOf(callId, user.id);
+  const { isHost, isCohost } = await roleOf(callId, user.id);
   if (!isHost && !isCohost) throw new Error("Only the host or a meeting admin can record");
-  const [m] = await db.select({ workspaceId: meetings.workspaceId, createdBy: meetings.createdBy }).from(meetings).where(eq(meetings.id, callId));
+  const [m] = await db.select().from(meetings).where(eq(meetings.id, callId));
   if (!m) throw new Error("Meeting not found");
-  await assertCanRecord(m);
-  await call.startRecording();
+  // Someone who has left the workspace still hosts the calls they made, but can't spend its recording hours.
+  if (isHost && m.workspaceId && !(await getWorkspaceMembership(db, m.workspaceId, user.id))) throw new Error("Only members of this workspace can record its meetings");
+  const left = secondsLeft(m);
+  if (left < 60) throw new Error("This meeting is about to end");
+  await startTake(m, left);
+}
+
+export async function stopRecordingFor(user: MeetingUser, callId: string) {
+  const { isHost, isCohost } = await roleOf(callId, user.id);
+  if (!isHost && !isCohost) throw new Error("Only the host or a meeting admin can stop the recording");
+  if (!(await stopRecordingIn(callId, "host"))) throw new Error("Recording couldn't be stopped. Try again in a moment.");
+}
+
+/**
+ * The last step before joining: the meeting still open, time left, and a
+ * place in the call. Returned, not thrown, so the visitor sees the reason.
+ */
+export async function prepareToJoinFor(user: MeetingUser, callId: string): Promise<{ ok: true } | { ok: false; title: string; message: string }> {
+  const access = await getAccessFor(user, callId);
+  if (access.status !== "host" && access.status !== "member") {
+    return { ok: false, title: "You can't join yet", message: access.status === "cancelled" ? "This meeting was cancelled." : "The host hasn't let you into this meeting." };
+  }
+  const load = async () => (await db.select().from(meetings).where(eq(meetings.id, callId)))[0];
+  let m = await load();
+  if (!m) return { ok: true }; // a call from before Syntra kept its own record; Stream's grants decide
+
+  const { call } = await streamCall(callId).get({ members_limit: 1 });
+  if (call.ended_at && !m.isPersonalRoom) return { ok: false, title: "This meeting has ended", message: "Start a new meeting to carry on." };
+
+  const session = call.session && !call.session.ended_at && call.session.participants.length ? call.session : undefined;
+  if (session?.started_at) {
+    await noteSessionStarted(callId, session.id, new Date(session.started_at));
+    m = (await load()) ?? m;
+  }
+  if (secondsLeft(m) <= 0) {
+    return {
+      ok: false,
+      title: "This meeting reached its time limit",
+      message: `Calls can last ${MAX_MEETING_SECONDS / 3600} hours. ${m.isPersonalRoom ? `The room opens again ${SESSION_GAP_MS / 60_000} minutes after everyone has left.` : "Start a new meeting to carry on."}`,
+    };
+  }
+
+  const { limits } = await meetingPlan(m);
+  if (!(await takeSeat(callId, user.id, limits.maxParticipants, session))) {
+    return { ok: false, title: "The call is full", message: `${limits.maxParticipants} people is the limit on the organiser's plan. You can join when someone leaves.` };
+  }
+  await syncStreamLimits(m, limits.maxParticipants, call.settings?.limits, session?.started_at ? new Date(session.started_at) : null).catch((e) => console.error("updating call limits failed", callId, e));
+  return { ok: true };
+}
+
+/** Time left in the call and its recording, for someone in it. Applies a limit that has been reached. */
+export async function meetingLimitsFor(user: MeetingUser, callId: string): Promise<LiveLimits> {
+  if (!(await hasSeat(callId, user.id))) return { endsInS: null, recordingEndsInS: null };
+  return enforceLimits(callId);
+}
+
+/** Someone left or was removed from a workspace: they lose the places they were given in its calls, but keep calls they host. */
+export async function revokeWorkspaceCallsFor(workspaceId: string, userId: string): Promise<void> {
+  const { calls } = await streamClient().video.queryCalls({ filter_conditions: { members: { $in: [userId] } }, sort: [{ field: "created_at", direction: -1 }], limit: 100 });
+  const mine = calls.filter((c) => c.call.created_by?.id !== userId && !c.call.ended_at);
+  if (!mine.length) return;
+  const rows = await db
+    .select({ id: meetings.id })
+    .from(meetings)
+    .where(and(eq(meetings.workspaceId, workspaceId), inArray(meetings.id, mine.map((c) => c.call.id))));
+  for (const { id } of rows) {
+    await streamCall(id).updateCallMembers({ remove_members: [userId] });
+    const live = mine.find((c) => c.call.id === id)?.call.session?.participants.some((p) => p.user.id === userId);
+    if (live) await kickFromCall(id, userId);
+  }
 }

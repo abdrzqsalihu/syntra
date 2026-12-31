@@ -42,6 +42,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import RollingDigits from "@/components/ui/RollingDigits";
 import { Hint } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
+import { usePolling } from "@/hooks/usePolling";
 import { clock, dayDiff, longDate, meetingUrl, relative, shortDate, span, timecode, toDateInput, until } from "@/lib/format";
 import { deriveMeetingStatus, isMeetingJoinable, type MeetingStatus } from "@/lib/meeting-status";
 import { dur, ease, enterRow, exitRow, gsap, prefersReducedMotion, pulse, useEntrance } from "@/lib/motion";
@@ -152,17 +153,11 @@ export default function MeetingRecord({
     if (res.ok) setMeeting(res.data);
   }, [meeting.id]);
 
-  useEffect(() => {
-    if (status !== "live") return;
-    const t = setInterval(() => {
-      reloadContinuity();
-      listMessages(meeting.id)
-        .then((rows) => setChat([...rows].sort(byTime)))
-        .catch(() => {});
-      reloadMeeting();
-    }, 8000);
-    return () => clearInterval(t);
-  }, [status, meeting.id, reloadContinuity, reloadMeeting]);
+  const reloadLive = useCallback(
+    () => Promise.allSettled([reloadContinuity(), listMessages(meeting.id).then((rows) => setChat([...rows].sort(byTime))), reloadMeeting()]),
+    [meeting.id, reloadContinuity, reloadMeeting]
+  );
+  usePolling(reloadLive, 8000, { enabled: status === "live", immediate: false });
 
   useEffect(() => {
     fresh.current.forEach((id) => enterRow(document.querySelector(`[data-row="${id}"]`)));

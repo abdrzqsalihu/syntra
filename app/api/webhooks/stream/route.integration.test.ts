@@ -4,7 +4,7 @@ import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/lib/db";
-import { emailLog, guests, meetingParticipants, meetings, notifications, processedWebhookEvents, recordings, users } from "@/lib/db/schema";
+import { emailLog, guests, meetingParticipants, meetings, notifications, processedWebhookEvents, recordings, recordingUsage, users } from "@/lib/db/schema";
 
 /**
  * Regression coverage for the "instant meeting stuck showing Scheduled
@@ -42,12 +42,15 @@ function post(body: Record<string, unknown>, webhookId: string) {
   return POST(req as any);
 }
 
+// One flow here is dozens of queries; against a remote database that outlasts the default limit.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
+
 beforeAll(async () => {
   vi.stubEnv("RESEND_API_KEY", ""); // recording_ready notifies + attempts email -- never a real send in tests
   await db.insert(users).values({ id: userId, name: "Webhook Test User", email: `${userId}@example.test` });
   await db.insert(meetings).values({ id: meetingId, title: "Webhook test meeting", createdBy: userId });
   await db.insert(meetings).values({ id: recordingMeetingId, title: "Recording lifecycle test meeting", createdBy: userId });
-}, 30000);
+});
 
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -56,10 +59,11 @@ afterAll(async () => {
   await db.delete(notifications).where(eq(notifications.userId, userId));
   await db.delete(meetingParticipants).where(eq(meetingParticipants.meetingId, meetingId));
   await db.delete(recordings).where(eq(recordings.meetingId, recordingMeetingId));
+  await db.delete(recordingUsage).where(like(recordingUsage.meetingId, `${run}-%`));
   await db.delete(meetings).where(eq(meetings.id, meetingId));
   await db.delete(meetings).where(eq(meetings.id, recordingMeetingId));
   await db.delete(users).where(eq(users.id, userId));
-}, 30000);
+});
 
 describe("Stream webhook: the instant-meeting lifecycle (session_started -> ended)", () => {
   it("call.session_started sets startedAt, making the meeting live", async () => {
@@ -145,25 +149,33 @@ describe("Stream webhook: recording lifecycle (started -> ready / started -> fai
     expect(rows[0]?.status).toBe("processing");
   });
 
-  it("call.recording_ready promotes the processing placeholder to ready, by meeting -- not a second row", async () => {
+  it("call.recording_ready makes that take ready, matched by its egress id -- not a second row", async () => {
     const res = await post(
       {
         type: "call.recording_ready",
         call_cid: `default:${recordingMeetingId}`,
-        call_recording: { session_id: `${run}-session-1`, url: "https://example.test/recording.mp4" },
+        egress_id: `${run}-egress-1`,
+        call_recording: {
+          session_id: `${run}-session-1`,
+          filename: "recording.mp4",
+          url: "https://example.test/recording.mp4",
+          start_time: new Date(Date.now() - 60_000).toISOString(),
+          end_time: new Date().toISOString(),
+        },
       },
       `${run}-rec-ready-1`
     );
     expect(res.status).toBe(200);
 
     const rows = await db.select().from(recordings).where(eq(recordings.meetingId, recordingMeetingId));
-    expect(rows).toHaveLength(1); // promoted in place, not a duplicate
+    expect(rows).toHaveLength(1); // the same take, not a duplicate
     expect(rows[0]?.status).toBe("ready");
-    expect(rows[0]?.streamRecordingId).toBe(`${run}-session-1`);
+    expect(rows[0]?.egressId).toBe(`${run}-egress-1`);
+    expect(rows[0]?.durationS).toBe(60);
     expect(rows[0]?.url).toBe("https://example.test/recording.mp4");
   });
 
-  it("a recording_started with no matching ready event ever (missed/delayed) just stays processing -- never silently becomes 'no recording'", async () => {
+  it("a recording_started with no matching ready event ever (missed/delayed) stays processing until the scheduled check settles it -- never silently becomes 'no recording'", async () => {
     const soloMeetingId = `${run}-solo-recording-meeting`;
     await db.insert(meetings).values({ id: soloMeetingId, title: "Solo recording meeting", createdBy: userId });
     try {

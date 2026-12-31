@@ -4,6 +4,7 @@ import { useCall, useCallStateHooks } from "@stream-io/video-react-sdk";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { listMessages, markMeetingChatRead, sendMessage } from "@/actions/chat.actions";
+import { desktopAlertsAllowed, usePolling } from "@/hooks/usePolling";
 
 import { useMeetingInfo } from "./MeetingContext";
 
@@ -39,7 +40,8 @@ function readStored(meetingId: string): number | null {
  *
  * Delivery: messages are persisted by the server action; the sender then
  * fires a Stream custom event so every other client refreshes immediately.
- * A slow poll covers anyone who missed the event (reconnects, late joins).
+ * A slow poll covers anyone who missed the event (reconnects, late joins);
+ * in a hidden tab it runs only if desktop alerts depend on it.
  *
  * Unread: "read up to" timestamp per meeting in localStorage, so every tab of
  * the same browser agrees (storage events). Signed-in users also get their
@@ -55,20 +57,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [readUpTo, setReadUpTo] = useState<number>(() => readStored(meetingId) ?? Date.now());
   const [visible, setVisible] = useState(false);
   const mine = useRef<Set<string>>(new Set());
-  const inFlight = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    try {
-      const rows = await listMessages(meetingId);
-      setMessages([...rows].sort(byTime));
-    } catch {
-      /* keep what we have */
-    } finally {
-      inFlight.current = false;
-    }
+  const load = useCallback(async () => {
+    const rows = await listMessages(meetingId);
+    setMessages([...rows].sort(byTime));
   }, [meetingId]);
+  // A fallback; instant updates come from the custom event below.
+  const refresh = usePolling(load, 5000, { whileHidden: desktopAlertsAllowed });
 
   // First visit to this meeting's chat: start the read marker now.
   useEffect(() => {
@@ -78,13 +73,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       } catch {}
     }
   }, [meetingId]);
-
-  // Poll as a fallback; instant updates come from the custom event below.
-  useEffect(() => {
-    refresh();
-    const t = setInterval(refresh, 5000);
-    return () => clearInterval(t);
-  }, [refresh]);
 
   useEffect(() => {
     if (!call) return;

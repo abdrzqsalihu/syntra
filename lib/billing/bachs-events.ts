@@ -1,7 +1,8 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import type { Database } from "@/lib/db/client";
 import { billingTransactions, subscriptions, users, workspaceMembers } from "@/lib/db/schema";
 import { sendTransactionalEmail } from "@/lib/email/resend";
 import { reportError } from "@/lib/monitoring";
@@ -29,6 +30,9 @@ type Data = Record<string, unknown>;
 
 export const PREPAID_PROVIDER = "bachs_prepaid";
 export const prepaidSubscriptionId = (o: Owner) => `prepaid_${o.ownerType}_${o.ownerId}`;
+
+/** Payments and the hourly job that closes ended periods take turns on one prepaid id: call first, then read. Held until the transaction ends. */
+export const lockPrepaid = (tx: Pick<Database, "execute">, subId: string) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`prepaid:${subId}`}, 0))`);
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 const date = (v: unknown) => (typeof v === "string" && v ? new Date(v) : null);
@@ -140,7 +144,12 @@ export async function upsertSubscription(d: Data, eventAt: Date) {
     providerUpdatedAt: eventAt,
     updatedAt: new Date(),
   };
-  await db.insert(subscriptions).values(values).onConflictDoUpdate({ target: subscriptions.providerSubscriptionId, set: values });
+  await db.insert(subscriptions).values(values).onConflictDoUpdate({
+    target: subscriptions.providerSubscriptionId,
+    set: values,
+    // Checked again as it writes: a newer event may have landed since the read above.
+    setWhere: or(isNull(subscriptions.providerUpdatedAt), lte(subscriptions.providerUpdatedAt, eventAt)),
+  });
 }
 
 async function upsertInvoice(d: Data, type: string) {
@@ -184,6 +193,11 @@ async function upsertInvoice(d: Data, type: string) {
  * prepaid period, or adds seats to it. Applied exactly once per checkout id
  * (the billing_transactions insert is the guard, in the same transaction),
  * and only if the amount and currency are the ones Syntra priced.
+ *
+ * The new end date is worked out from the stored one, so payments for one
+ * owner take turns: each waits for the one before it to commit, then reads
+ * what that left. The lock is on the owner's prepaid id, not the row, because
+ * a first payment has no row to lock.
  */
 async function applyPrepaid(d: Data) {
   const m = obj(d.metadata);
@@ -224,8 +238,9 @@ async function applyPrepaid(d: Data) {
       return;
     }
 
-    const now = new Date();
     const subId = prepaidSubscriptionId(owner);
+    await lockPrepaid(tx, subId);
+    const now = new Date(); // after any wait
     const [existing] = await tx.select().from(subscriptions).where(eq(subscriptions.providerSubscriptionId, subId));
     const running = !!existing?.currentPeriodEnd && existing.currentPeriodEnd.getTime() > now.getTime() && existing.status !== "canceled";
 

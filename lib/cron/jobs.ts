@@ -8,12 +8,14 @@ import { handleClerkEvent } from "@/lib/clerk-events";
 import { db } from "@/lib/db";
 import { scheduledJobs } from "@/lib/db/schema";
 import { retryFailedEmails } from "@/lib/email/resend";
+import { endOverdueMeetings } from "@/lib/meeting-limits";
 import { reportError } from "@/lib/monitoring";
 import { sweepDeadPushSubscriptions } from "@/lib/push";
 import { sweepRateLimits } from "@/lib/rate-limit";
+import { checkOpenTakes } from "@/lib/recordings";
 import { notifyTrialsEnding, runRecordingRetention } from "@/lib/retention";
 import { processDueMeetingReminders, processMissedMeetings } from "@/lib/scheduled-notifications";
-import { handleStreamEvent } from "@/lib/stream-events";
+import { handleStreamEvent, notifyRecordingReady } from "@/lib/stream-events";
 import { retryFailedWebhooks } from "@/lib/webhook-inbox";
 
 /**
@@ -21,8 +23,10 @@ import { retryFailedWebhooks } from "@/lib/webhook-inbox";
  * scheduler (cron-job.org; Vercel Hobby only allows daily crons) calls
  * /api/cron/<group> with Authorization: Bearer CRON_SECRET.
  *
- *   frequent  every 5 min  reminders (15 min before, sent up to 10 min late),
- *                          missed meetings, email and webhook retries
+ *   frequent  every 15 min reminders (15 min before, sent up to 10 min late, so
+ *                          every meeting meets at least one run), missed
+ *                          meetings, calls and recordings past their limits,
+ *                          email and webhook retries
  *   hourly    every hour   trial-ending notices, billing reconciliation and
  *                          prepaid reminders/expiry, rate-limit sweep
  *   daily     once a day   recording retention, workspace/account purge and
@@ -50,6 +54,8 @@ const GROUPS: Record<JobGroup, Step[]> = {
   frequent: [
     ["reminders", processDueMeetingReminders],
     ["missed", processMissedMeetings],
+    ["meetingLimits", endOverdueMeetings],
+    ["recordings", () => checkOpenTakes(notifyRecordingReady)],
     ["emailRetries", retryFailedEmails],
     ["webhookRetries", () => retryFailedWebhooks(webhookHandlers)],
   ],

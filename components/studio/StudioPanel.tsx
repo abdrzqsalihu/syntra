@@ -9,6 +9,7 @@ import { createNote, getNotesState, setNotesVisibility, type NotesState } from "
 import NotesAccess from "@/components/record/NotesAccess";
 import { Avatar } from "@/components/ui/bits";
 import { useToast } from "@/hooks/use-toast";
+import { usePolling } from "@/hooks/usePolling";
 import { clock } from "@/lib/format";
 import { dur, ease, enterRow, gsap, prefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -154,7 +155,7 @@ function Notes() {
   const [kind, setKind] = useState<"note" | "decision">("note");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const fetchNotes = useCallback(async () => {
     if (!meetingId) return;
     const res = await (guest ? guestNotesState(meetingId) : getNotesState(meetingId)).catch(() => null);
     if (!res || !res.ok) return setMissing(true);
@@ -162,11 +163,7 @@ function Notes() {
     setState(res.data);
   }, [meetingId, guest]);
 
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 10_000);
-    return () => clearInterval(t);
-  }, [load]);
+  const load = usePolling(fetchNotes, 10_000);
 
   const save = async () => {
     if (!meetingId || !body.trim() || busy) return;

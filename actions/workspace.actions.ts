@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
-import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -13,11 +13,12 @@ import { assertCanAddMember, assertCanCreateWorkspace, EntitlementError } from "
 import { LIFECYCLE } from "@/lib/billing/plans";
 import { describeAuditEntry } from "@/lib/activity-labels";
 import { memberCanReadNotes } from "@/lib/notes-access";
-import { upsertUserFromClerk } from "@/lib/clerk-sync";
+import { isClerkMember, normalizeEmail, upsertUserFromClerk, verifiedEmailsOf } from "@/lib/clerk-sync";
 import { displayNameOf } from "@/lib/display-name";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/client";
 import { auditLog, invitations, meetings, notes, notifications, tasks, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { revokeWorkspaceCallsFor } from "@/lib/meetingAccess";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   getWorkspaceMembership,
@@ -288,6 +289,7 @@ export async function removeMember(input: unknown): Promise<ActionResult<{ userI
         await client.organizations.deleteOrganizationMembership({ organizationId: workspaceId, userId });
       }
     );
+    await revokeWorkspaceCallsFor(workspaceId, userId).catch((e) => console.error("revoking call access failed", workspaceId, e));
 
     return { ok: true, data: { userId } };
   } catch (e) {
@@ -315,6 +317,7 @@ export async function leaveWorkspace(input: unknown): Promise<ActionResult<{ wor
         });
       }
     );
+    await revokeWorkspaceCallsFor(workspaceId, user.id).catch((e) => console.error("revoking call access failed", workspaceId, e));
     return { ok: true, data: { workspaceId } };
   } catch (e) {
     return fromCaught(e);
@@ -426,7 +429,7 @@ export async function changeMemberRole(input: unknown): Promise<ActionResult<{ u
 
 const inviteMemberInput = z.object({
   workspaceId: z.string().min(1),
-  email: z.string().trim().email(),
+  email: z.string().trim().toLowerCase().email(),
   role: z.enum(["admin", "member"]),
 });
 
@@ -497,7 +500,7 @@ export async function inviteMember(
     const [existingPending] = await db
       .select({ id: invitations.id })
       .from(invitations)
-      .where(and(eq(invitations.workspaceId, workspaceId), eq(invitations.email, email), eq(invitations.status, "pending")));
+      .where(and(eq(invitations.workspaceId, workspaceId), eq(sql`lower(${invitations.email})`, email), eq(invitations.status, "pending")));
     if (existingPending) return err("invalid_input");
     await assertCanAddMember(workspaceId);
 
@@ -690,8 +693,8 @@ export async function acceptInvitation(invitationId: string): Promise<AcceptInvi
     const [invitation] = await db.select().from(invitations).where(eq(invitations.id, invitationId));
     if (!invitation) return { ok: false, error: "not_found" };
 
-    const userEmail = user.emailAddresses[0]?.emailAddress?.toLowerCase();
-    if (!userEmail || invitation.email.toLowerCase() !== userEmail) {
+    // Any address they have verified, primary or not; an unverified one proves nothing.
+    if (!verifiedEmailsOf(user).includes(normalizeEmail(invitation.email))) {
       return { ok: false, error: "email_mismatch" };
     }
     if (invitation.status === "accepted") {
@@ -707,10 +710,7 @@ export async function acceptInvitation(invitationId: string): Promise<AcceptInvi
       return { ok: false, error: "expired" };
     }
 
-    const client = await clerkClient();
-    const memberships = await client.users.getOrganizationMembershipList({ userId: user.id });
-    const isClerkMember = memberships.data.some((m) => m.organization.id === invitation.workspaceId);
-    if (!isClerkMember) return { ok: false, error: "not_found" }; // Clerk's own accept step hasn't completed yet
+    if (!(await isClerkMember(user.id, invitation.workspaceId))) return { ok: false, error: "not_found" }; // Clerk's own accept step hasn't completed yet
 
     let claimed = false;
     await db.transaction(async (tx) => {

@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle
 
 import { upsertUserFromClerk } from "@/lib/clerk-sync";
 import { memberCanReadNotes } from "@/lib/notes-access";
-import { playbackUrlFor } from "@/lib/recording-access";
+import { partCount, playbackUrlFor } from "@/lib/recording-access";
 import { db } from "@/lib/db";
 import { meetingParticipants, meetings, notes, recordings, tasks, workspaceMembers, workspaces } from "@/lib/db/schema";
 
@@ -42,6 +42,8 @@ export type MyMeeting = {
 export type MyRecording = {
   id: string;
   url: string | null;
+  /** Files the take is in; a long recording has several. */
+  parts: number;
   status: "processing" | "ready" | "failed";
   durationS: number | null;
   createdAt: Date;
@@ -201,6 +203,7 @@ export async function listMyRecordings(): Promise<ActionResult<MyRecording[]>> {
         status: recordings.status,
         durationS: recordings.durationS,
         createdAt: recordings.createdAt,
+        parts: partCount,
         meetingId: meetings.id,
         meetingTitle: meetings.title,
         meetingStartedAt: meetings.startedAt,

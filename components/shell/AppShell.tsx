@@ -31,7 +31,7 @@ import { sweepTheme } from "@/lib/themeSweep";
 import { cn } from "@/lib/utils";
 
 import MessageAlerts from "./MessageAlerts";
-import NotificationPopover from "./NotificationPopover";
+import NotificationPopover, { useUnreadCount } from "./NotificationPopover";
 import { AccountMenu, ContextSwitcher, NewMeetingMenu, useDisplayName } from "./ShellParts";
 import { useShell } from "./ShellProvider";
 import { useTheme } from "./theme";
@@ -529,6 +529,7 @@ function BottomTabs() {
 export default function AppShell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   useWorkspaceShift(main);
+  useUnreadCount();
   return (
     <div className="flex min-h-dvh gap-3 bg-canvas lg:p-3">
       <a href="#main" className="sr-only z-50 rounded-full bg-content px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:left-3 focus:top-3">

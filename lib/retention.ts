@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
 
 import { retentionDaysFor, type BillingOwner } from "@/lib/billing/entitlements";
-import { GRACE } from "@/lib/billing/plans";
+import { effectiveRetentionDays, GRACE, PLANS } from "@/lib/billing/plans";
 import { trialsEndingSoon } from "@/lib/billing/trial";
 import { db } from "@/lib/db";
 import { meetings, recordings } from "@/lib/db/schema";
@@ -17,17 +17,22 @@ const DAY = 24 * 60 * 60 * 1000;
  * Recording retention, per the plan of whoever the meeting belongs to
  * (lib/billing/plans.ts recordingRetentionDays, with the post-downgrade
  * grace). The meeting's creator is warned GRACE.recordingExpiryWarningDays
- * before deletion, once. Note Stream's own storage keeps files for two weeks
+ * before deletion, once. The days count from the end of the recording. Only
+ * finished recordings are considered, never one still running or processing.
+ * One whose deletion failed goes to the back of the queue. Note Stream's own storage keeps files for two weeks
  * unless external storage is configured (docs/launch.md); this job governs
  * Syntra's record and any longer-lived files.
  */
 export async function runRecordingRetention(limit = 100): Promise<{ deleted: number; warned: number }> {
+  const endedAt = sql<Date>`COALESCE(${recordings.endedAt}, ${recordings.readyAt}, ${recordings.createdAt})`.mapWith(recordings.createdAt);
+  // Nothing on any plan needs attention before this, so newer rows can't crowd the batch.
+  const soonest = Math.min(...Object.values(PLANS).map((p) => effectiveRetentionDays(p.limits.recordingRetentionDays))) - GRACE.recordingExpiryWarningDays;
   const rows = await db
-    .select({ id: recordings.id, meetingId: recordings.meetingId, createdAt: recordings.createdAt, workspaceId: meetings.workspaceId, createdBy: meetings.createdBy, title: meetings.title })
+    .select({ id: recordings.id, meetingId: recordings.meetingId, endedAt, workspaceId: meetings.workspaceId, createdBy: meetings.createdBy, title: meetings.title })
     .from(recordings)
     .innerJoin(meetings, eq(meetings.id, recordings.meetingId))
-    .where(and(isNull(recordings.deletedAt), eq(recordings.status, "ready")))
-    .orderBy(asc(recordings.createdAt))
+    .where(and(isNull(recordings.deletedAt), eq(recordings.status, "ready"), lte(endedAt, new Date(Date.now() - soonest * DAY).toISOString())))
+    .orderBy(asc(sql`COALESCE(${recordings.deleteAttemptedAt}, ${endedAt})`))
     .limit(limit);
 
   const cache = new Map<string, number>();
@@ -37,7 +42,7 @@ export async function runRecordingRetention(limit = 100): Promise<{ deleted: num
     const owner: BillingOwner = r.workspaceId ? { type: "workspace", id: r.workspaceId } : { type: "user", id: r.createdBy };
     const key = `${owner.type}:${owner.id}`;
     if (!cache.has(key)) cache.set(key, await retentionDaysFor(owner));
-    const expiresAt = r.createdAt.getTime() + cache.get(key)! * DAY;
+    const expiresAt = r.endedAt.getTime() + cache.get(key)! * DAY;
     try {
       if (expiresAt <= Date.now()) {
         await deleteRecordingFiles(r.meetingId, [r.id]);

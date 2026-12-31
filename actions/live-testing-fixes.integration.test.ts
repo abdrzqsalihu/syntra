@@ -21,7 +21,7 @@ let activeUser: FakeClerkUser;
 
 vi.mock("@clerk/nextjs/server", () => ({
   currentUser: () => Promise.resolve(activeUser),
-  clerkClient: () => Promise.resolve({ organizations: {}, users: {} }),
+  clerkClient: () => Promise.resolve({ organizations: {}, users: { getUser: () => Promise.resolve(activeUser) } }),
 }));
 
 const { getWorkspaceActivity } = await import("./workspace.actions");

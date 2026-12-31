@@ -29,6 +29,7 @@ vi.mock("@clerk/nextjs/server", () => ({
   currentUser: () => Promise.resolve(activeUser),
   clerkClient: () =>
     Promise.resolve({
+      users: { getUser: () => Promise.resolve(activeUser) },
       organizations: {
         createOrganization: ({ name }: { name: string }) => {
           if (orgCreateBehavior === "org_not_enabled") {
