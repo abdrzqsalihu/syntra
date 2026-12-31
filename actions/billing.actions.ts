@@ -4,6 +4,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { and, count, desc, eq, gte, isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import { cancelAttempt, openCheckout, paymentBeingConfirmed } from "@/lib/billing/attempts";
 import {
   cancelAtPeriodEnd,
   checkoutConfigured,
@@ -70,7 +71,7 @@ async function ownerSubscriptions(owner: BillingOwner) {
     .select()
     .from(subscriptions)
     .where(and(eq(subscriptions.ownerType, owner.type), eq(subscriptions.ownerId, owner.id)))
-    .orderBy(desc(subscriptions.updatedAt));
+    .orderBy(subscriptions.cancelAtPeriodEnd, desc(subscriptions.updatedAt)); // as entitlements choose it
 }
 
 async function seatsInUse(workspaceId: string): Promise<number> {
@@ -89,19 +90,28 @@ async function billingCurrency(live: Subscription | null): Promise<Currency> {
   return live ? currencyOf(live) : requestCurrency();
 }
 
-function returnUrls(owner: BillingOwner) {
+function returnUrls(owner: BillingOwner, attempt: string) {
   const path = owner.type === "workspace" ? `/workspaces/${owner.id}/settings` : "/settings";
   // Bachs refuses localhost return URLs, even in sandbox. For a local sandbox test, BACHS_RETURN_BASE_URL
   // can name any public origin (the browser lands there after paying); production leaves it unset.
   const base = process.env.BACHS_RETURN_BASE_URL?.trim() ? new URL(process.env.BACHS_RETURN_BASE_URL.trim()) : siteUrl();
   return {
     successUrl: new URL(`${path}?checkout=success#billing`, base).toString(),
-    cancelUrl: new URL(`${path}?checkout=cancelled#billing`, base).toString(),
+    cancelUrl: new URL(`${path}?checkout=cancelled&attempt=${attempt}#billing`, base).toString(),
   };
 }
 
-/** One key per intended purchase, per half hour: a double click or a retry reuses the same checkout session. */
-const checkoutKey = (parts: (string | number)[]) => `syntra:${parts.join(":")}:${Math.floor(Date.now() / 1_800_000)}`.slice(0, 255);
+/**
+ * For changes to a running subscription: a double click or a retry is one
+ * change. Bachs answers a repeated key from memory without doing anything, so
+ * the key names the state being changed too: 3 seats to 5, back to 3, then to
+ * 5 again are three changes.
+ */
+const changeKey = (sub: Subscription, ...change: (string | number)[]) =>
+  `syntra:${sub.providerSubscriptionId}:${sub.providerUpdatedAt?.getTime() ?? 0}:${change.join(":")}:${Math.floor(Date.now() / 1_800_000)}`.slice(0, 255);
+
+const CONFIRMING = "Your last payment went through and is being confirmed. Your plan updates here in a moment.";
+const CHECKOUT_FAILED = "Checkout couldn't be started. Try again in a moment.";
 
 export type BillingOverview = {
   owner: BillingOwner;
@@ -281,46 +291,38 @@ export async function startCheckout(input: unknown): Promise<Result<{ url: strin
     if (!email) return fail("Your account needs an email address first.");
     const customerId = subs.find((s) => s.providerCustomerId)?.providerCustomerId;
     const customer = customerId ? { customerId } : { email, name: displayNameOf(user) || email };
-    const urls = returnUrls(owner);
+    const kind = COLLECTION[currency];
+    if (await paymentBeingConfirmed(owner, kind)) return fail(CONFIRMING);
 
-    if (COLLECTION[currency] === "subscription") {
-      const metadata: CheckoutMetadata = { kind: "subscription", ownerType: owner.type, ownerId: owner.id, plan, interval, seats: String(seats), currency, requestedBy: user.id };
-      const session = await createSubscriptionCheckout({
-        plan,
-        interval,
-        seats,
-        customer,
-        ...urls,
-        metadata,
-        idempotencyKey: checkoutKey(["sub", owner.type, owner.id, plan, interval, seats]),
+    const base = { kind, ownerType: owner.type, ownerId: owner.id, plan, interval, seats: String(seats), currency, requestedBy: user.id };
+    if (kind === "subscription") {
+      const url = await openCheckout(owner, user.id, { kind, plan, interval, seats, currency, amount: null }, (attempt) => {
+        const metadata: CheckoutMetadata = { ...base, attempt };
+        return createSubscriptionCheckout({ plan, interval, seats, customer, ...returnUrls(owner, attempt), metadata });
       });
-      return { ok: true, data: { url: session.url } };
+      return { ok: true, data: { url } };
     }
 
     const quote = prepaidQuote(plan, interval, seats);
-    const metadata: CheckoutMetadata = {
-      kind: "prepaid",
-      ownerType: owner.type,
-      ownerId: owner.id,
-      plan,
-      interval,
-      seats: String(seats),
-      currency,
-      requestedBy: user.id,
-      expectedAmount: quote.amount.toFixed(2),
-      months: String(quote.months),
-    };
-    const session = await createPrepaidCheckout({
-      amount: quote.amount,
-      customer,
-      ...urls,
-      metadata,
-      idempotencyKey: checkoutKey(["prepaid", owner.type, owner.id, plan, interval, seats, live?.currentPeriodEnd?.getTime() ?? 0]),
+    const url = await openCheckout(owner, user.id, { kind, plan, interval, seats, currency, amount: Math.round(quote.amount * 100) }, (attempt) => {
+      const metadata: CheckoutMetadata = { ...base, attempt, expectedAmount: quote.amount.toFixed(2), months: String(quote.months) };
+      return createPrepaidCheckout({ amount: quote.amount, customer, ...returnUrls(owner, attempt), metadata });
     });
-    return { ok: true, data: { url: session.url } };
+    return { ok: true, data: { url } };
   } catch (e) {
     console.error("checkout failed", e);
-    return fail(providerMessage(e, "Checkout couldn't be started. Try again in a moment."));
+    return fail(CHECKOUT_FAILED);
+  }
+}
+
+/** Back from checkout without paying. Only keeps the record straight: a new checkout can start whether or not this is ever called. */
+export async function cancelCheckout(input: unknown): Promise<void> {
+  try {
+    const user = await requireUser();
+    const { owner, attempt } = z.object({ owner: ownerInput, attempt: z.uuid() }).parse(input);
+    await cancelAttempt(await resolveOwner(owner, user.id), attempt);
+  } catch (e) {
+    console.error("recording a cancelled checkout failed", e);
   }
 }
 
@@ -376,7 +378,7 @@ export async function changeTeamPlan(input: unknown): Promise<Result<null>> {
     const inUse = await seatsInUse(owner.id);
     if (parsed.data.seats < inUse) return fail(`${inUse} seats are in use (members and pending invitations). Remove someone first.`);
     if (parsed.data.seats === sub.seats) return { ok: true, data: null };
-    await setSeats(sub.providerSubscriptionId, parsed.data.seats, checkoutKey(["seats", sub.providerSubscriptionId, parsed.data.seats]));
+    await setSeats(sub.providerSubscriptionId, parsed.data.seats, changeKey(sub, "seats", parsed.data.seats));
     return { ok: true, data: null };
   } catch (e) {
     console.error("plan change failed", e);
@@ -399,29 +401,33 @@ export async function addPrepaidSeats(input: unknown): Promise<Result<{ url: str
     if (!checkoutConfigured("NGN")) return fail("Payments aren't available right now.");
     const email = primaryEmailOf(user);
     if (!email) return fail("Your account needs an email address first.");
+    if (await paymentBeingConfirmed(owner, "prepaid_seats")) return fail(CONFIRMING);
     const amount = quote.perSeat * parsed.data.add;
-    const metadata: CheckoutMetadata = {
-      kind: "prepaid_seats",
-      ownerType: "workspace",
-      ownerId: owner.id,
-      plan: "team",
-      interval: sub.interval,
-      seats: String(parsed.data.add),
-      currency: "NGN",
-      requestedBy: user.id,
-      expectedAmount: amount.toFixed(2),
-    };
-    const session = await createPrepaidCheckout({
-      amount,
-      customer: sub.providerCustomerId ? { customerId: sub.providerCustomerId } : { email, name: displayNameOf(user) || email },
-      ...returnUrls(owner),
-      metadata,
-      idempotencyKey: checkoutKey(["seats-ngn", owner.id, sub.seats, parsed.data.add]),
+    const purchase = { kind: "prepaid_seats", plan: "team", interval: sub.interval, seats: parsed.data.add, currency: "NGN", amount: Math.round(amount * 100) } as const;
+    const url = await openCheckout(owner, user.id, purchase, (attempt) => {
+      const metadata: CheckoutMetadata = {
+        kind: "prepaid_seats",
+        ownerType: "workspace",
+        ownerId: owner.id,
+        plan: "team",
+        interval: sub.interval,
+        seats: String(parsed.data.add),
+        currency: "NGN",
+        requestedBy: user.id,
+        attempt,
+        expectedAmount: amount.toFixed(2),
+      };
+      return createPrepaidCheckout({
+        amount,
+        customer: sub.providerCustomerId ? { customerId: sub.providerCustomerId } : { email, name: displayNameOf(user) || email },
+        ...returnUrls(owner, attempt),
+        metadata,
+      });
     });
-    return { ok: true, data: { url: session.url } };
+    return { ok: true, data: { url } };
   } catch (e) {
     console.error("seat top-up failed", e);
-    return fail(providerMessage(e, "Checkout couldn't be started. Try again in a moment."));
+    return fail(CHECKOUT_FAILED);
   }
 }
 
@@ -435,7 +441,7 @@ export async function changeBillingInterval(input: { owner: OwnerInput; interval
     if (!sub || sub.status === "canceled" || sub.cancelAtPeriodEnd) return fail("There's no active subscription to change.");
     if (isPrepaid(sub)) return fail("Choose monthly or yearly when you renew a naira plan.");
     if (sub.interval === interval) return { ok: true, data: null };
-    await switchProduct(sub.providerSubscriptionId, sub.plan, interval, checkoutKey(["interval", sub.providerSubscriptionId, interval]));
+    await switchProduct(sub.providerSubscriptionId, sub.plan, interval, changeKey(sub, "interval", interval));
     return { ok: true, data: null };
   } catch (e) {
     console.error("interval change failed", e);

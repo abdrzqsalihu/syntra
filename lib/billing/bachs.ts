@@ -85,7 +85,7 @@ export function bachsConfigured(): boolean {
 
 function wrap(e: unknown, fallback: string): never {
   if (e instanceof BachsApiError) {
-    console.error("bachs api error", e.statusCode, e.errorCode, e.requestId);
+    console.error("bachs api error", e.statusCode, e.errorCode, e.requestId, e.message);
     throw new BillingProviderError(e.statusCode >= 500 ? fallback : (e.message || fallback), e.statusCode);
   }
   if (e instanceof BillingProviderError) throw e;
@@ -127,6 +127,8 @@ export type CheckoutMetadata = {
   seats: string;
   currency: Currency;
   requestedBy: string;
+  /** The checkout_attempts row, also sent as the payment reference. */
+  attempt: string;
   /** Prepaid only: the amount Syntra priced, checked against what was paid. */
   expectedAmount?: string;
   /** Prepaid only: months covered. */
@@ -138,8 +140,6 @@ type CheckoutInput = {
   successUrl: string;
   cancelUrl: string;
   metadata: CheckoutMetadata;
-  /** Ties retries and double-clicks to one checkout session. */
-  idempotencyKey: string;
 };
 
 const toCustomer = (c: CheckoutInput["customer"]) => ("customerId" in c ? { customer_id: c.customerId } : { email: c.email, name: c.name });
@@ -157,13 +157,14 @@ export async function createSubscriptionCheckout(input: CheckoutInput & { plan: 
         payment_method_types: ["USD_CARD"],
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
-        reference: input.metadata.ownerId.slice(0, 128),
+        // Bachs accepts a reference once, for good, even if its checkout is never paid: always the attempt, never the owner.
+        reference: input.metadata.attempt,
         metadata: input.metadata,
         expires_in_minutes: 60,
       },
-      { idempotencyKey: input.idempotencyKey }
+      { idempotencyKey: input.metadata.attempt }
     );
-    return { checkoutId: session.checkout_id, url: session.checkout_url };
+    return { checkoutId: session.checkout_id, url: session.checkout_url, expiresAt: session.expires_at ? new Date(session.expires_at) : null };
   } catch (e) {
     wrap(e, "Checkout couldn't be started. Try again in a moment.");
   }
@@ -180,15 +181,26 @@ export async function createPrepaidCheckout(input: CheckoutInput & { amount: num
         payment_method_types: ["NGN_CARD", "NGN_BANK_TRANSFER"],
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
-        reference: input.metadata.ownerId.slice(0, 128),
+        // Bachs accepts a reference once, for good, even if its checkout is never paid: always the attempt, never the owner.
+        reference: input.metadata.attempt,
         metadata: input.metadata,
         expires_in_minutes: 60,
       },
-      { idempotencyKey: input.idempotencyKey }
+      { idempotencyKey: input.metadata.attempt }
     );
-    return { checkoutId: session.checkout_id, url: session.checkout_url };
+    return { checkoutId: session.checkout_id, url: session.checkout_url, expiresAt: session.expires_at ? new Date(session.expires_at) : null };
   } catch (e) {
     wrap(e, "Checkout couldn't be started. Try again in a moment.");
+  }
+}
+
+/** Whether a checkout has been paid, or null if Bachs doesn't say in time. */
+export async function checkoutCompleted(checkoutId: string): Promise<boolean | null> {
+  try {
+    return (await bachs().checkoutSessions.get(checkoutId, { timeoutMs: 5000, maxRetries: 0 })).status === "completed";
+  } catch (e) {
+    console.error("bachs checkout lookup failed", checkoutId, e instanceof Error ? e.message : e);
+    return null;
   }
 }
 

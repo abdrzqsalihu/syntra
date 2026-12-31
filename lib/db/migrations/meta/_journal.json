@@ -71,6 +71,13 @@
       "when": 1798574046870,
       "tag": "0009_recording_takes_usage_seats",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798715154271,
+      "tag": "0010_checkout_attempts",
+      "breakpoints": true
     }
   ]
 }

@@ -1,16 +1,17 @@
 import "server-only";
-import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/client";
-import { billingTransactions, subscriptions, users, workspaceMembers } from "@/lib/db/schema";
+import { billingTransactions, checkoutAttempts, subscriptions, users, workspaceMembers } from "@/lib/db/schema";
 import { sendTransactionalEmail } from "@/lib/email/resend";
 import { reportError } from "@/lib/monitoring";
 import { createNotificationOnce } from "@/lib/notify";
 import { siteUrl } from "@/lib/site";
 
-import { planForProduct } from "./bachs";
-import { addMonths, PLANS, type BillingInterval, type PaidPlan } from "./plans";
+import { attemptOf, AttemptMismatch, closeAttempt, completeAttempt } from "./attempts";
+import { cancelAtPeriodEnd, planForProduct } from "./bachs";
+import { addMonths, MONTHS, PLANS, type BillingInterval, type PaidPlan } from "./plans";
 
 /**
  * Bachs webhook handler: mirrors subscription, invoice and prepaid-payment
@@ -23,6 +24,7 @@ import { addMonths, PLANS, type BillingInterval, type PaidPlan } from "./plans";
  *   customer.subscription.created/updated/deleted   USD subscriptions
  *   invoice.paid / invoice.payment_failed           USD billing history, dunning notice
  *   checkout.completed (metadata.kind prepaid*)     NGN prepaid periods and seat top-ups
+ *   checkout.completed/expired, collection.failed   what became of a checkout attempt (lib/billing/attempts.ts)
  */
 
 type Owner = { ownerType: "user" | "workspace"; ownerId: string };
@@ -115,6 +117,8 @@ export async function upsertSubscription(d: Data, eventAt: Date) {
 
   const owner = existing ? { ownerType: existing.ownerType, ownerId: existing.ownerId } : ownerOf(d.metadata);
   if (!owner) throw new Error(`subscription ${providerSubscriptionId} has no Syntra owner in metadata`);
+  const attemptId = str(obj(d.metadata).attempt);
+  if (!existing && attemptId) await db.transaction((tx) => attemptOf(tx, { ...owner, attemptId, reference: null, checkoutId: null })); // throws if it's someone else's
 
   const mapped = planForProduct(str(d.product_id) ?? str(obj(d.product).id));
   const plan = mapped?.plan ?? existing?.plan;
@@ -150,6 +154,39 @@ export async function upsertSubscription(d: Data, eventAt: Date) {
     // Checked again as it writes: a newer event may have landed since the read above.
     setWhere: or(isNull(subscriptions.providerUpdatedAt), lte(subscriptions.providerUpdatedAt, eventAt)),
   });
+  await stopDoubleRenewal(owner);
+}
+
+/**
+ * Checkout isn't offered while a subscription runs, but two opened beforehand
+ * can both be paid, and Bachs can't withdraw either. The first subscription
+ * carries on; any other is told not to renew, so nobody is billed twice from
+ * then on, and is reported, because what it already took is for a person to
+ * refund. Looks at all of the owner's, since either event may arrive last.
+ */
+async function stopDoubleRenewal(o: Owner) {
+  const renewing = await db
+    .select()
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.ownerType, o.ownerType),
+        eq(subscriptions.ownerId, o.ownerId),
+        eq(subscriptions.provider, "bachs"),
+        inArray(subscriptions.status, ["active", "trialing", "past_due"]),
+        eq(subscriptions.cancelAtPeriodEnd, false)
+      )
+    )
+    .orderBy(sql`${subscriptions.status} = 'past_due'`, asc(subscriptions.createdAt), asc(subscriptions.id));
+  for (const s of renewing.slice(1)) {
+    await reportError(new Error(`${o.ownerType} ${o.ownerId} paid for two subscriptions; ${s.providerSubscriptionId} won't renew and may need a refund`), { source: "server", extra: { keeps: renewing[0].providerSubscriptionId } });
+    try {
+      await cancelAtPeriodEnd(s.providerSubscriptionId);
+      await db.update(subscriptions).set({ cancelAtPeriodEnd: true, updatedAt: new Date() }).where(eq(subscriptions.id, s.id));
+    } catch (e) {
+      console.error("stopping a second subscription failed", s.providerSubscriptionId, e); // its next event, or the hourly check, tries again
+    }
+  }
 }
 
 async function upsertInvoice(d: Data, type: string) {
@@ -192,7 +229,9 @@ async function upsertInvoice(d: Data, type: string) {
  * NGN prepaid: a paid one-time checkout extends (or starts) the owner's
  * prepaid period, or adds seats to it. Applied exactly once per checkout id
  * (the billing_transactions insert is the guard, in the same transaction),
- * and only if the amount and currency are the ones Syntra priced.
+ * and only if the amount and currency are the ones Syntra priced and the
+ * attempt it names is this owner's. What was bought is read from the attempt;
+ * the metadata is used only for a checkout made before attempts were kept.
  *
  * The new end date is worked out from the stored one, so payments for one
  * owner take turns: each waits for the one before it to commit, then reads
@@ -206,18 +245,25 @@ async function applyPrepaid(d: Data) {
   if (!owner || !checkoutId) throw new Error("prepaid checkout without owner or checkout_id");
   if (d.payment_status !== "paid") return;
 
-  const kind = m.kind as "prepaid" | "prepaid_seats";
-  const plan = (m.plan === "team" ? "team" : "pro") as PaidPlan;
-  const interval: BillingInterval = m.interval === "year" ? "year" : "month";
-  const months = Math.max(1, Number(m.months) || (interval === "year" ? 12 : 1));
-  const seats = Math.max(1, Number(m.seats) || 1);
   const currency = str(d.currency)?.toUpperCase();
   const paidMinor = minor(d.amount);
-  const expectedMinor = minor(m.expectedAmount);
   const customerId = str(obj(d.charge).customer_id) ?? str(obj(d.customer).id) ?? str(obj(d.customer).customer_id);
-  const amountOk = currency === "NGN" && paidMinor !== null && expectedMinor !== null && paidMinor >= expectedMinor;
 
   await db.transaction(async (tx) => {
+    let mismatch: string | null = null;
+    const attempt = await attemptOf(tx, { ...owner, attemptId: str(m.attempt), reference: str(d.reference), checkoutId }).catch((e) => {
+      if (!(e instanceof AttemptMismatch)) throw e;
+      mismatch = e.message;
+      return null;
+    });
+    const kind = attempt?.kind ?? (m.kind as "prepaid" | "prepaid_seats");
+    const plan = attempt?.plan ?? ((m.plan === "team" ? "team" : "pro") as PaidPlan);
+    const interval: BillingInterval = attempt?.interval ?? (m.interval === "year" ? "year" : "month");
+    const months = attempt ? MONTHS[interval] : Math.max(1, Number(m.months) || (interval === "year" ? 12 : 1));
+    const seats = attempt?.seats ?? Math.max(1, Number(m.seats) || 1);
+    const expectedMinor = attempt ? attempt.amount : minor(m.expectedAmount);
+    const ok = !mismatch && currency === "NGN" && paidMinor !== null && expectedMinor !== null && paidMinor >= expectedMinor;
+
     const inserted = await tx
       .insert(billingTransactions)
       .values({
@@ -225,7 +271,7 @@ async function applyPrepaid(d: Data) {
         ownerId: owner.ownerId,
         providerTransactionId: checkoutId,
         providerSubscriptionId: prepaidSubscriptionId(owner),
-        status: amountOk ? "paid" : "review",
+        status: ok ? "paid" : "review",
         total: paidMinor,
         currency: currency ?? null,
         billedAt: date(d.completed_at) ?? new Date(),
@@ -233,8 +279,9 @@ async function applyPrepaid(d: Data) {
       .onConflictDoNothing()
       .returning({ id: billingTransactions.id });
     if (inserted.length === 0) return; // this checkout was already applied
-    if (!amountOk) {
-      await reportError(new Error(`prepaid checkout ${checkoutId}: paid ${paidMinor} ${currency}, expected ${expectedMinor} NGN; not applied`), { source: "server", extra: { checkoutId } });
+    if (attempt) await completeAttempt(tx, attempt.id, checkoutId, date(d.completed_at) ?? new Date());
+    if (!ok) {
+      await reportError(new Error(`prepaid checkout ${checkoutId}: ${mismatch ?? `paid ${paidMinor} ${currency}, expected ${expectedMinor} NGN`}; not applied`), { source: "server", extra: { checkoutId } });
       return;
     }
 
@@ -250,12 +297,29 @@ async function applyPrepaid(d: Data) {
       return;
     }
 
+    // An earlier attempt paid late still buys its time, but the choice of monthly or yearly made since then stands.
+    const [newer] =
+      running && attempt
+        ? await tx
+            .select({ id: checkoutAttempts.id })
+            .from(checkoutAttempts)
+            .where(
+              and(
+                eq(checkoutAttempts.ownerType, owner.ownerType),
+                eq(checkoutAttempts.ownerId, owner.ownerId),
+                eq(checkoutAttempts.kind, "prepaid"),
+                eq(checkoutAttempts.status, "completed"),
+                gt(checkoutAttempts.createdAt, attempt.createdAt)
+              )
+            )
+            .limit(1)
+        : [];
     const start = running ? existing!.currentPeriodEnd! : now;
     const values = {
       ownerType: owner.ownerType,
       ownerId: owner.ownerId,
       plan,
-      interval,
+      interval: newer ? existing!.interval : interval,
       status: "active" as const,
       seats: plan === "team" ? (running ? Math.max(existing!.seats, seats) : seats) : 1,
       provider: PREPAID_PROVIDER,
@@ -273,6 +337,17 @@ async function applyPrepaid(d: Data) {
   });
 }
 
+/** USD: the subscription itself arrives as customer.subscription.created; this only records that the attempt was paid. */
+async function subscriptionPaid(d: Data) {
+  const owner = ownerOf(d.metadata);
+  const checkoutId = str(d.checkout_id) ?? str(d.id);
+  if (!owner || !checkoutId) return;
+  await db.transaction(async (tx) => {
+    const a = await attemptOf(tx, { ...owner, attemptId: str(obj(d.metadata).attempt), reference: str(d.reference), checkoutId });
+    if (a) await completeAttempt(tx, a.id, checkoutId, date(d.completed_at) ?? new Date());
+  });
+}
+
 export async function handleBachsEvent(event: Record<string, unknown>): Promise<void> {
   const type = typeof event.type === "string" ? event.type : "";
   const data = obj(event.data);
@@ -282,6 +357,9 @@ export async function handleBachsEvent(event: Record<string, unknown>): Promise<
   if (type === "checkout.completed") {
     const kind = obj(data.metadata).kind;
     if (kind === "prepaid" || kind === "prepaid_seats") return applyPrepaid(data);
+    if (kind === "subscription") return subscriptionPaid(data);
   }
-  // Other events (collection.*, customer.*, payout.*, ...) carry nothing Syntra stores.
+  if (type === "checkout.expired") return closeAttempt(str(data.reference), "expired");
+  if (type === "collection.failed") return closeAttempt(str(data.reference), "failed");
+  // Other events (customer.*, payout.*, ...) carry nothing Syntra stores.
 }
