@@ -1,13 +1,24 @@
-import { and, eq, inArray, like, or } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq, inArray, like, or, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/lib/db/client";
-import { billingTransactions, emailLog, invitations, notifications, subscriptions, trialClaims, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { billingTransactions, emailLog, invitations, notifications, processedWebhookEvents, subscriptions, trialClaims, users, workspaceMembers, workspaces } from "@/lib/db/schema";
+import { receiveWebhook } from "@/lib/webhook-inbox";
 
 import { handleBachsEvent, prepaidSubscriptionId } from "./bachs-events";
 import { assertCanAddMember, EntitlementError, subscriptionIsLive, userPlan, workspacePlan } from "./entitlements";
-import { closeEndedPrepaid } from "./reconcile";
+import { addMonths } from "./plans";
+import { closeEndedPrepaid, reconcileSubscriptions } from "./reconcile";
 import { maybeStartTrial, trialEmailHash } from "./trial";
+
+// Outside production the client keeps a single connection, which would run
+// "simultaneous" payments one after another and hide a race. Use the
+// production pool here. (Runs before the imports above.)
+vi.hoisted(() => Object.assign(process.env, { NODE_ENV: "production" }));
+
+// What Bachs answers when the hourly job asks about a USD subscription.
+const remote = vi.hoisted(() => ({ fetch: async (id: string): Promise<unknown> => { throw new Error(`unexpected fetch of ${id}`); } }));
+vi.mock("./bachs", async (original) => ({ ...(await original<typeof import("./bachs")>()), bachsConfigured: () => true, fetchSubscription: (id: string) => remote.fetch(id) }));
 
 /**
  * Billing against a real (test) database: Bachs webhook mirroring for USD
@@ -31,6 +42,7 @@ const productEnv = {
   BACHS_PRODUCT_PRO_YEAR: `prod_${run}_pro_y`,
 };
 const saved: Record<string, string | undefined> = {};
+const racers: string[] = [];
 let seq = 0;
 
 function subEvent(at: Date, over: Record<string, unknown> = {}, type = "customer.subscription.updated") {
@@ -118,7 +130,8 @@ afterAll(async () => {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
-  const owners = [owner, ws, ws2];
+  const owners = [owner, ws, ws2, ...racers];
+  await db.delete(processedWebhookEvents).where(like(processedWebhookEvents.id, `evt_${run}%`));
   await db.delete(billingTransactions).where(inArray(billingTransactions.ownerId, owners));
   await db.delete(subscriptions).where(inArray(subscriptions.ownerId, owners));
   await db.delete(emailLog).where(or(like(emailLog.toEmail, `${run}%`), like(emailLog.dedupeKey, `%${run}%`)));
@@ -127,7 +140,7 @@ afterAll(async () => {
   await db.delete(workspaceMembers).where(inArray(workspaceMembers.workspaceId, [ws, ws2]));
   await db.delete(workspaces).where(inArray(workspaces.id, [ws, ws2]));
   await db.delete(trialClaims).where(inArray(trialClaims.emailHash, [trialEmailHash(`${run}.trial@gmail.com`)]));
-  await db.delete(users).where(inArray(users.id, [owner, member, `${run}-t1`, `${run}-t2`]));
+  await db.delete(users).where(inArray(users.id, [owner, member, `${run}-t1`, `${run}-t2`, ...racers]));
 });
 
 const subRow = async () => (await db.select().from(subscriptions).where(eq(subscriptions.providerSubscriptionId, subId)))[0];
@@ -188,6 +201,220 @@ describe("Bachs USD subscription → subscriptions → entitlements", () => {
     expect(subscriptionIsLive({ status: "past_due", pastDueSince: new Date(now.getTime() - 2 * DAY), currentPeriodEnd: null }, now)).toBe(true);
     expect(subscriptionIsLive({ status: "past_due", pastDueSince: new Date(now.getTime() - 30 * DAY), currentPeriodEnd: null }, now)).toBe(false);
     expect(subscriptionIsLive({ status: "paused", pastDueSince: null, currentPeriodEnd: new Date(now.getTime() + DAY) }, now)).toBe(false);
+  });
+});
+
+describe("Bachs NGN prepaid payments arriving at the same moment", () => {
+  /** A new owner, so every test starts without a subscription row (there is nothing to row-lock on a first payment). */
+  const racer = (type: "user" | "workspace" = "user") => {
+    const o = { ownerType: type, ownerId: `${run}-race${racers.length}` };
+    racers.push(o.ownerId);
+    return o;
+  };
+  const row = async (o: { ownerType: "user" | "workspace"; ownerId: string }) =>
+    (await db.select().from(subscriptions).where(eq(subscriptions.providerSubscriptionId, prepaidSubscriptionId(o))))[0];
+  const paidCount = async (o: { ownerId: string }) =>
+    (await db.select().from(billingTransactions).where(and(eq(billingTransactions.ownerId, o.ownerId), eq(billingTransactions.status, "paid")))).length;
+  const months = (r: { currentPeriodStart: Date | null; currentPeriodEnd: Date | null }) => {
+    for (let n = 0; n <= 12; n++) {
+      // Month by month, as payments are applied: a period begun on the 31st settles on the shorter month's last day.
+      let end = r.currentPeriodStart!;
+      for (let i = 0; i < n; i++) end = addMonths(end, 1);
+      if (end.getTime() === r.currentPeriodEnd!.getTime()) return n;
+    }
+    return -1;
+  };
+
+  it("three paid months give three months: one running, then two at once", async () => {
+    const o = racer();
+    await handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_1`, proMeta(o), "9999.00"));
+    await Promise.all([2, 3].map((n) => handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_${n}`, proMeta(o), "9999.00"))));
+    expect(await paidCount(o)).toBe(3);
+    expect(months(await row(o))).toBe(3);
+  });
+
+  it("five first payments at once, before any subscription exists, all count", async () => {
+    const o = racer();
+    await Promise.all([1, 2, 3, 4, 5].map((n) => handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_${n}`, proMeta(o), "9999.00"))));
+    expect(await paidCount(o)).toBe(5);
+    expect(months(await row(o))).toBe(5);
+  });
+
+  it("two seat top-ups at once add up", async () => {
+    const o = racer("workspace");
+    const team = proMeta({ ...o, plan: "team", seats: "2", expectedAmount: "14998.00" });
+    await handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_1`, team, "14998.00"));
+    const more = { ...team, kind: "prepaid_seats", seats: "3" };
+    await Promise.all([2, 3].map((n) => handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_${n}`, more, "14998.00"))));
+    expect((await row(o)).seats).toBe(8);
+  });
+
+  it("duplicates in the crowd grant nothing extra, by event id or by checkout id", async () => {
+    const o = racer();
+    const a = prepaidEvent(`chk_${o.ownerId}_a`, proMeta(o), "9999.00");
+    const b = prepaidEvent(`chk_${o.ownerId}_b`, proMeta(o), "9999.00");
+    const aAgain = prepaidEvent(`chk_${o.ownerId}_a`, proMeta(o), "9999.00"); // same checkout, new event id
+    const outcomes = await Promise.all([a, b, a, aAgain, b].map((e) => receiveWebhook("bachs", e.id, e, handleBachsEvent)));
+    expect(outcomes).not.toContain("failed");
+    expect(await receiveWebhook("bachs", a.id, a, handleBachsEvent)).toBe("duplicate"); // redelivered later
+    expect(await paidCount(o)).toBe(2);
+    expect(months(await row(o))).toBe(2);
+  });
+
+  it("a failed delivery leaves no trace, and its retry applies the payment once", async () => {
+    const o = racer("workspace");
+    const team = proMeta({ ...o, plan: "team", seats: "2", expectedAmount: "14998.00" });
+    const topUp = prepaidEvent(`chk_${o.ownerId}_up`, { ...team, kind: "prepaid_seats", seats: "1" }, "14998.00");
+    // Arrives before the purchase it adds to: refused, and rolled back with its payment row.
+    expect(await receiveWebhook("bachs", topUp.id, topUp, handleBachsEvent)).toBe("failed");
+    expect(await paidCount(o)).toBe(0);
+    await handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_1`, team, "14998.00"));
+    const outcomes = await Promise.all([1, 2].map(() => receiveWebhook("bachs", topUp.id, topUp, handleBachsEvent)));
+    expect(outcomes.filter((x) => x === "processed")).toHaveLength(1);
+    expect(await paidCount(o)).toBe(2);
+    expect((await row(o)).seats).toBe(3);
+  });
+});
+
+describe("renewals and the hourly job at the same moment", { timeout: 60_000 }, () => {
+  type Owner = { ownerType: "user" | "workspace"; ownerId: string };
+  const HOUR = DAY / 24;
+  const byId = (id: string) => eq(subscriptions.providerSubscriptionId, id);
+  const read = async (id: string) => (await db.select().from(subscriptions).where(byId(id)))[0];
+  const pay = (o: Owner, n: string) => handleBachsEvent(prepaidEvent(`chk_${o.ownerId}_${n}`, proMeta(o), "9999.00"));
+  const endings = async (id: string) => (await db.select().from(emailLog).where(like(emailLog.dedupeKey, `prepaid_ended:${id}%`))).length;
+
+  /** A new Pro user with one paid month that ends at `end`. */
+  const paidUntil = async (end: Date) => {
+    const o: Owner = { ownerType: "user", ownerId: `${run}-race${racers.length}` };
+    racers.push(o.ownerId);
+    await db.insert(users).values({ id: o.ownerId, name: "Racer", email: `${o.ownerId}@example.test` });
+    await pay(o, "1");
+    const id = prepaidSubscriptionId(o);
+    await db.update(subscriptions).set({ currentPeriodStart: new Date(end.getTime() - 30 * DAY), currentPeriodEnd: end }).where(byId(id));
+    return { o, id };
+  };
+
+  /**
+   * Fixes the order without timing: the subscription row is held on another
+   * connection, each step starts only once Postgres reports the one before it
+   * waiting (directly or behind another), and then the row is let go.
+   */
+  const inOrder = async (id: string, steps: (() => Promise<unknown>)[]) => {
+    const running: Promise<unknown>[] = [];
+    await db.transaction(async (tx) => {
+      const [{ pid }] = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+      await tx.select().from(subscriptions).where(byId(id)).for("update");
+      for (const step of steps) {
+        const p = step();
+        p.catch(() => {}); // reported by Promise.all below
+        running.push(p);
+        await vi.waitFor(
+          async () => {
+            const [{ n }] = await db.execute<{ n: number }>(sql`
+              WITH RECURSIVE waiting AS (
+                SELECT ${pid}::int AS pid
+                UNION
+                SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid = ANY (pg_blocking_pids(a.pid))
+              ) SELECT count(*)::int - 1 AS n FROM waiting`);
+            expect(n).toBe(running.length);
+          },
+          { timeout: 15_000, interval: 50 }
+        );
+      }
+    });
+    await Promise.all(running);
+  };
+
+  it("payment first: the job waits for it and leaves the renewed period alone", async () => {
+    const { o, id } = await paidUntil(new Date(Date.now() - HOUR));
+    await inOrder(id, [() => pay(o, "2"), () => closeEndedPrepaid()]);
+    const r = await read(id);
+    expect(r).toMatchObject({ status: "active", endedAt: null });
+    expect(r.currentPeriodEnd!.getTime()).toBeGreaterThan(Date.now() + 27 * DAY);
+    expect((await userPlan(o.ownerId)).plan).toBe("pro");
+    expect(await endings(id)).toBe(0);
+  });
+
+  it("job first: the payment waits for it and starts a new period", async () => {
+    const { o, id } = await paidUntil(new Date(Date.now() - HOUR));
+    await inOrder(id, [() => closeEndedPrepaid(), () => pay(o, "2")]);
+    const r = await read(id);
+    expect(r).toMatchObject({ status: "active", endedAt: null });
+    expect(r.currentPeriodEnd!.getTime()).toBeGreaterThan(Date.now() + 27 * DAY);
+    expect((await userPlan(o.ownerId)).plan).toBe("pro");
+    expect(await endings(id)).toBe(1); // it had ended when the job ran
+  });
+
+  it("a renewal paid just before the end, still committing when the job runs just after it, extends the period", async () => {
+    const end = new Date(Date.now() + HOUR);
+    const { o, id } = await paidUntil(end);
+    try {
+      await inOrder(id, [
+        () => (vi.setSystemTime(end.getTime() - 1), pay(o, "2")),
+        () => (vi.setSystemTime(end.getTime() + 1), closeEndedPrepaid()),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+    const r = await read(id);
+    expect(r).toMatchObject({ status: "active", endedAt: null });
+    expect(r.currentPeriodEnd!.getTime()).toBe(addMonths(end, 1).getTime());
+  });
+
+  it("a period still running is left alone; one that ended is closed once, however many jobs run", async () => {
+    const live = await paidUntil(new Date(Date.now() + HOUR));
+    const end = new Date(Date.now() - HOUR);
+    const done = await paidUntil(end);
+    await inOrder(done.id, [1, 2, 3].map(() => () => closeEndedPrepaid()));
+    const closed = await read(done.id);
+    expect(closed.status).toBe("canceled");
+    expect(closed.endedAt!.getTime()).toBe(end.getTime());
+    expect((await userPlan(done.o.ownerId)).plan).toBe("free");
+    await closeEndedPrepaid();
+    expect(await read(done.id)).toEqual(closed);
+    expect(await endings(done.id)).toBe(1);
+    expect(await read(live.id)).toMatchObject({ status: "active", endedAt: null });
+
+    // Paying again after it closed starts over, and later runs leave that alone.
+    await pay(done.o, "2");
+    await Promise.all([closeEndedPrepaid(), closeEndedPrepaid()]);
+    expect(await read(done.id)).toMatchObject({ status: "active", endedAt: null });
+  });
+
+  /** A USD Team subscription last heard of long ago, so the job picks it first. */
+  const overdueUsd = async () => {
+    const ownerId = `${run}-race${racers.length}`;
+    racers.push(ownerId);
+    const id = `sub_${ownerId}`;
+    const event = (at: Date, over: Record<string, unknown> = {}) =>
+      subEvent(at, { subscription_id: id, metadata: { kind: "subscription", ownerType: "workspace", ownerId, plan: "team", interval: "month" }, ...over });
+    await handleBachsEvent(event(new Date("2020-01-01"), { current_period_end: new Date(Date.now() - DAY).toISOString() }));
+    return { id, event };
+  };
+
+  it("USD: a renewal that lands while the job is asking Bachs survives a 'not found' answer; a real one still ends the plan", async () => {
+    const { id, event } = await overdueUsd();
+    remote.fetch = async (asked) => {
+      expect(asked).toBe(id);
+      await handleBachsEvent(event(new Date()));
+      return null;
+    };
+    await reconcileSubscriptions(1);
+    expect(await read(id)).toMatchObject({ status: "active", endedAt: null });
+
+    const gone = await overdueUsd();
+    remote.fetch = async (asked) => (expect(asked).toBe(gone.id), null);
+    await reconcileSubscriptions(1);
+    expect((await read(gone.id)).status).toBe("canceled");
+    expect((await read(gone.id)).endedAt).not.toBeNull();
+  });
+
+  it("USD: an older 'canceled' that waited behind a newer renewal doesn't overwrite it", async () => {
+    const { id, event } = await overdueUsd();
+    const older = event(new Date(Date.now() - HOUR), { status: "canceled" });
+    await inOrder(id, [() => handleBachsEvent(event(new Date())), () => handleBachsEvent(older)]);
+    expect(await read(id)).toMatchObject({ status: "active", endedAt: null });
   });
 });
 

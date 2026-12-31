@@ -8,7 +8,7 @@ import { dur, ease, gsap, prefersReducedMotion } from "@/lib/motion";
 import { timecode } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export type RecordingItem = { id: string; url: string | null; status: string; durationS: number | null; createdAt: Date };
+export type RecordingItem = { id: string; url: string | null; status: string; durationS: number | null; createdAt: Date; parts: number };
 
 const RATES = [1, 1.25, 1.5, 2];
 
@@ -174,6 +174,29 @@ export function Player({ src, label }: { src: string; label?: string }) {
   );
 }
 
+/** One take. Stream saves a long recording as several files; pick the part to watch. */
+export function TakePlayer({ src, parts, label }: { src: string; parts: number; label?: string }) {
+  const [part, setPart] = useState(1);
+  if (parts <= 1) return <Player src={src} label={label} />;
+  return (
+    <div>
+      <Player key={part} src={part === 1 ? src : `${src}?part=${part}`} label={`${label ?? "Recording"}, part ${part} of ${parts}`} />
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
+        {Array.from({ length: parts }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            onClick={() => setPart(n)}
+            aria-pressed={n === part}
+            className={cn("h-8 rounded-full px-3 font-semibold transition-colors", n === part ? "bg-content text-canvas" : "bg-tile text-content-3 hover:text-content")}
+          >
+            Part {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Darkroom placeholder: the mark breathing on the studio surface while Stream develops the file. */
 export function Developing({ failed = false }: { failed?: boolean }) {
   return (
@@ -215,7 +238,7 @@ export default function RecordingWindow({ recordings }: { recordings: RecordingI
         </div>
       )}
       {current.status === "ready" && current.url ? (
-        <Player key={current.id} src={current.url} label={`Recording take ${index + 1}`} />
+        <TakePlayer key={current.id} src={current.url} parts={current.parts} label={`Recording take ${index + 1}`} />
       ) : (
         <Developing failed={current.status === "failed"} />
       )}

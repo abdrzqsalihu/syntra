@@ -2,7 +2,8 @@ import "server-only";
 import { and, count, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { invitations, meetings, recordings, subscriptions, users, workspaceMembers, workspaces, type Subscription } from "@/lib/db/schema";
+import type { Database } from "@/lib/db/client";
+import { invitations, recordingUsage, subscriptions, users, workspaceMembers, workspaces, type Subscription } from "@/lib/db/schema";
 
 import { effectiveRetentionDays, GRACE, PLANS, TRIAL, type PlanId, type PlanLimits } from "./plans";
 
@@ -114,13 +115,13 @@ export async function workspacePlan(workspaceId: string): Promise<WorkspacePlan>
 }
 
 /** The plan that governs one meeting: its workspace's, or the creator's for a personal meeting. */
-export async function meetingPlan(meeting: { workspaceId: string | null; createdBy: string }): Promise<{ owner: BillingOwner; limits: PlanLimits; plan: EffectivePlan }> {
+export async function meetingPlan(meeting: { workspaceId: string | null; createdBy: string }): Promise<{ limits: PlanLimits; plan: EffectivePlan }> {
   if (meeting.workspaceId) {
     const wp = await workspacePlan(meeting.workspaceId);
-    return { owner: { type: "workspace", id: meeting.workspaceId }, limits: wp.limits, plan: wp.plan };
+    return { limits: wp.limits, plan: wp.plan };
   }
   const up = await userPlan(meeting.createdBy);
-  return { owner: { type: "user", id: meeting.createdBy }, limits: personalLimits(up.plan), plan: up.plan };
+  return { limits: personalLimits(up.plan), plan: up.plan };
 }
 
 export async function limitsForUser(userId: string): Promise<{ plan: UserPlan; limits: PlanLimits }> {
@@ -134,37 +135,63 @@ export function monthStart(now = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
-/** Seconds recorded this calendar month for an owner. A recording still in progress counts its elapsed time. */
-export async function recordingSecondsThisMonth(owner: BillingOwner, since = monthStart()): Promise<number> {
-  const scope =
-    owner.type === "workspace"
-      ? eq(meetings.workspaceId, owner.id)
-      : and(isNull(meetings.workspaceId), eq(meetings.createdBy, owner.id));
+/**
+ * The recording allowance a meeting or person draws from. There is exactly
+ * one per payer: a workspace with its own Team subscription has one, sized by
+ * its paid seats; everything else (a person's own meetings, and any workspace
+ * they own that isn't on Team) shares that person's. So creating, deleting or
+ * switching workspaces changes nothing.
+ */
+export type RecordingPool = { owner: BillingOwner; allowanceSeconds: number; /** Usage counts from here. */ since: Date };
+
+async function personalPool(userId: string): Promise<RecordingPool> {
+  const up = await userPlan(userId);
+  let since = monthStart();
+  // The trial's hours are a total, so a trial that spans two months doesn't get them twice.
+  if (up.plan === "trial" && up.trialEndsAt) since = new Date(Math.min(since.getTime(), up.trialEndsAt.getTime() - TRIAL.days * DAY));
+  return { owner: { type: "user", id: userId }, allowanceSeconds: personalLimits(up.plan).recordingHoursPerMonth * 3600, since };
+}
+
+export async function recordingPool(meeting: { workspaceId: string | null; createdBy: string }): Promise<RecordingPool> {
+  if (!meeting.workspaceId) return personalPool(meeting.createdBy);
+  const wp = await workspacePlan(meeting.workspaceId);
+  if (wp.source !== "team") return personalPool(wp.ownerId);
+  return { owner: { type: "workspace", id: meeting.workspaceId }, allowanceSeconds: wp.limits.recordingHoursPerMonth * 3600, since: monthStart() };
+}
+
+/** The same pool, looked up by who owns it, at its current size: a workspace no longer on Team has none left. */
+export async function poolOf(owner: BillingOwner): Promise<RecordingPool> {
+  if (owner.type === "user") return personalPool(owner.id);
+  const wp = await workspacePlan(owner.id);
+  return { owner, allowanceSeconds: wp.source === "team" ? wp.limits.recordingHoursPerMonth * 3600 : 0, since: monthStart() };
+}
+
+const inPool = (pool: RecordingPool) =>
+  and(eq(recordingUsage.ownerType, pool.owner.type), eq(recordingUsage.ownerId, pool.owner.id), gte(recordingUsage.requestedAt, pool.since));
+
+/** Seconds spoken for: what was recorded, plus everything reserved by recordings in progress. New starts are checked against this. */
+export async function committedSeconds(pool: RecordingPool, exec: Pick<Database, "select"> = db, exceptId?: string): Promise<number> {
+  const [row] = await exec
+    .select({
+      seconds: sql<number>`COALESCE(SUM(CASE WHEN ${recordingUsage.status} IN ('reserved', 'active') THEN ${recordingUsage.reservedSeconds} WHEN ${recordingUsage.status} IN ('stopped', 'settled') THEN ${recordingUsage.usedSeconds} ELSE 0 END), 0)::int`,
+    })
+    .from(recordingUsage)
+    .where(and(inPool(pool), exceptId ? ne(recordingUsage.id, exceptId) : undefined));
+  return Number(row?.seconds ?? 0);
+}
+
+/** Seconds actually recorded, for display. A recording in progress counts the time it has run. */
+export async function recordingSecondsUsed(pool: RecordingPool): Promise<number> {
   const [row] = await db
     .select({
-      seconds: sql<number>`COALESCE(SUM(COALESCE(${recordings.durationS}, CASE WHEN ${recordings.status} = 'processing' THEN EXTRACT(EPOCH FROM (now() - ${recordings.createdAt}))::int ELSE 0 END)), 0)::int`,
+      seconds: sql<number>`COALESCE(SUM(CASE WHEN ${recordingUsage.status} = 'active' THEN GREATEST(0, EXTRACT(EPOCH FROM (now() - ${recordingUsage.startedAt})))::int WHEN ${recordingUsage.status} IN ('stopped', 'settled') THEN ${recordingUsage.usedSeconds} ELSE 0 END), 0)::int`,
     })
-    .from(recordings)
-    .innerJoin(meetings, eq(meetings.id, recordings.meetingId))
-    .where(and(scope, gte(recordings.createdAt, since), ne(recordings.status, "failed")));
+    .from(recordingUsage)
+    .where(inPool(pool));
   return Number(row?.seconds ?? 0);
 }
 
 // ——— checks ———
-
-export async function assertCanRecord(meeting: { workspaceId: string | null; createdBy: string }) {
-  const { owner, limits } = await meetingPlan(meeting);
-  const used = await recordingSecondsThisMonth(owner);
-  const allowance = limits.recordingHoursPerMonth * 3600;
-  if (used >= allowance) {
-    throw new EntitlementError(
-      "recording_hours",
-      `This ${owner.type === "workspace" ? "workspace" : "account"} has used its ${limits.recordingHoursPerMonth} recording hours for this month.`,
-      owner
-    );
-  }
-  return { owner, usedSeconds: used, allowanceSeconds: allowance };
-}
 
 /** Members plus pending invitations must stay within the workspace's member limit. */
 export async function assertCanAddMember(workspaceId: string, adding = 1) {

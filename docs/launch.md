@@ -41,7 +41,7 @@ Copy the six values listed under "Already done" from `.env.local` into Vercel. M
 
 | Title | URL | Schedule |
 |---|---|---|
-| Syntra frequent | `https://syntra.vynix.studio/api/cron/frequent` | every 5 minutes |
+| Syntra frequent | `https://syntra.vynix.studio/api/cron/frequent` | every 15 minutes (`*/15 * * * *`) |
 | Syntra hourly | `https://syntra.vynix.studio/api/cron/hourly` | every hour at minute 7 |
 | Syntra daily | `https://syntra.vynix.studio/api/cron/daily` | daily at 03:15 |
 
@@ -114,10 +114,8 @@ After deploying: Settings → Notifications → **Turn on** → allow the browse
 2. Test: `/admin` → **Send a test error**.
 
 ### 9. Before deploying this version
-1. **Migration 0008** must reach production first. I haven't applied it.
-   1. In Neon, create branch `backup-pre-0008` from `production`.
-   2. Run `pnpm db:migrate`.
-   3. `select count(*) from __drizzle_migrations;` returns `9`.
+1. **Database:** nothing to do. Migration 0009 was applied to production on 31 December 2026 (10 migrations in all; Neon backup branch `backup-pre-0009`). It only added to the database, so the version now live keeps working.
+   - After the deploy, run `pnpm stream:access` to see the changes to the live Stream app, then `pnpm stream:access --apply`. Not before: the old version still relies on the old permissions.
 2. **Legal pages:** fill in the placeholders in `/terms` and `/privacy` and remove the draft banner in `components/marketing/LegalDoc.tsx`.
 
 ## Clerk

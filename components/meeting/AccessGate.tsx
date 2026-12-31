@@ -8,6 +8,7 @@ import { cancelJoinRequest, getMeetingAccess, requestToJoin } from "@/actions/me
 import { DotMark } from "@/components/brand/DotMark";
 import { useOptionalMeetingInfo } from "@/components/studio/MeetingContext";
 import { StudioFrame, StudioHeader } from "@/components/studio/StudioChrome";
+import { usePolling } from "@/hooks/usePolling";
 import type { MeetingAccess } from "@/lib/meetingAccess";
 
 import JoinScreen from "./JoinScreen";
@@ -94,13 +95,9 @@ export default function AccessGate({
     refresh();
   }, [refresh]);
 
-  // While waiting, check whether the host has answered.
-  const waiting = access?.status === "pending";
-  useEffect(() => {
-    if (!waiting) return;
-    const t = setInterval(refresh, 2000);
-    return () => clearInterval(t);
-  }, [waiting, refresh]);
+  // While waiting, check whether the host has answered. Also in a hidden tab:
+  // people look at something else while they wait, and should still be let in.
+  usePolling(refresh, 2000, { enabled: access?.status === "pending", immediate: false, whileHidden: () => true });
 
   const homeWord = "Back to Syntra";
 

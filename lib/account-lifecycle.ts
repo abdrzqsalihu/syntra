@@ -31,6 +31,7 @@ import {
   workspaces,
 } from "@/lib/db/schema";
 import { deleteRecordingFiles } from "@/lib/recording-files";
+import { stopRecordingIn } from "@/lib/recordings";
 
 /**
  * What deleting things in Syntra actually does. Policy (also stated in the
@@ -76,6 +77,8 @@ async function cancelUpcomingMeetings(where: ReturnType<typeof eq>) {
 async function deleteMeetingsCompletely(meetingIds: string[]) {
   if (meetingIds.length === 0) return;
   for (const id of meetingIds) {
+    // The usage ledger (recording_usage) is left alone: deleting a meeting doesn't give its recorded time back.
+    await stopRecordingIn(id, "meeting_deleted").catch((e) => console.error("stopping a recording failed", id, e));
     await deleteRecordingFiles(id).catch((e) => console.error("recording file deletion failed", id, e));
   }
   await db.transaction(async (tx) => {

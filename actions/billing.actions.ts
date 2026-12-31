@@ -18,9 +18,9 @@ import {
 } from "@/lib/billing/bachs";
 import { PREPAID_PROVIDER } from "@/lib/billing/bachs-events";
 import { requestCurrency } from "@/lib/billing/currency";
-import { recordingSecondsThisMonth, retentionDaysFor, subscriptionIsLive, userPlan, workspacePlan, type BillingOwner } from "@/lib/billing/entitlements";
-import { COLLECTION, effectiveRetentionDays, monthlyEquivalent, PLANS, PRICES, TRIAL, trialOpen, type BillingInterval, type Currency, type PaidPlan } from "@/lib/billing/plans";
-import { upsertUserFromClerk } from "@/lib/clerk-sync";
+import { poolOf, recordingPool, recordingSecondsUsed, retentionDaysFor, subscriptionIsLive, userPlan, workspacePlan, type BillingOwner } from "@/lib/billing/entitlements";
+import { COLLECTION, effectiveRetentionDays, monthlyEquivalent, PLANS, PRICES, trialOpen, type BillingInterval, type Currency, type PaidPlan } from "@/lib/billing/plans";
+import { primaryEmailOf, upsertUserFromClerk } from "@/lib/clerk-sync";
 import { db } from "@/lib/db";
 import { billingTransactions, invitations, subscriptions, workspaceMembers, workspaces, type Subscription } from "@/lib/db/schema";
 import { displayNameOf } from "@/lib/display-name";
@@ -170,22 +170,22 @@ export async function getBillingOverview(input: OwnerInput): Promise<Result<Bill
 
     let plan: BillingOverview["plan"];
     let trialEndsAt: Date | null = null;
-    let allowanceHours: number;
     let members: number | null = null;
     let memberLimit: number | null = null;
     if (owner.type === "user") {
       const up = await userPlan(owner.id);
       plan = up.plan;
       trialEndsAt = up.trialEndsAt;
-      allowanceHours = up.plan === "trial" ? TRIAL.recordingHours : PLANS[up.plan].limits.recordingHoursPerMonth;
     } else {
       const wp = await workspacePlan(owner.id);
       plan = wp.plan;
       if (wp.plan === "trial") trialEndsAt = (await userPlan(wp.ownerId)).trialEndsAt;
-      allowanceHours = wp.limits.recordingHoursPerMonth;
       members = await seatsInUse(owner.id);
       memberLimit = wp.limits.workspaceMembers;
     }
+
+    // A workspace that isn't on Team shares its owner's allowance, so that is the balance shown for it.
+    const pool = owner.type === "user" ? await poolOf(owner) : await recordingPool({ workspaceId: owner.id, createdBy: user.id });
 
     const history = await db
       .select({
@@ -223,7 +223,7 @@ export async function getBillingOverview(input: OwnerInput): Promise<Result<Bill
             }
           : null,
         portal: subs.some((s) => !!s.providerCustomerId),
-        usage: { recordingSeconds: await recordingSecondsThisMonth(owner), recordingAllowanceSeconds: allowanceHours * 3600, members, memberLimit },
+        usage: { recordingSeconds: await recordingSecondsUsed(pool), recordingAllowanceSeconds: pool.allowanceSeconds, members, memberLimit },
         prices: PRICES[currency],
         history,
         limits: await planLimitsFor(owner),
@@ -277,7 +277,7 @@ export async function startCheckout(input: unknown): Promise<Result<{ url: strin
       const inUse = await seatsInUse(owner.id);
       seats = live ? Math.max(live.seats, inUse) : Math.max(parsed.data.seats ?? inUse, inUse);
     }
-    const email = user.emailAddresses[0]?.emailAddress;
+    const email = primaryEmailOf(user);
     if (!email) return fail("Your account needs an email address first.");
     const customerId = subs.find((s) => s.providerCustomerId)?.providerCustomerId;
     const customer = customerId ? { customerId } : { email, name: displayNameOf(user) || email };
@@ -397,7 +397,7 @@ export async function addPrepaidSeats(input: unknown): Promise<Result<{ url: str
     const quote = sub ? seatTopUpFor(sub) : null;
     if (!sub || !quote) return fail("Seats can be added to a running naira Team plan only.");
     if (!checkoutConfigured("NGN")) return fail("Payments aren't available right now.");
-    const email = user.emailAddresses[0]?.emailAddress;
+    const email = primaryEmailOf(user);
     if (!email) return fail("Your account needs an email address first.");
     const amount = quote.perSeat * parsed.data.add;
     const metadata: CheckoutMetadata = {

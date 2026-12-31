@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/lib/db";
@@ -38,7 +38,8 @@ type FakeClerkUser = {
   imageUrl?: string;
   firstName?: string;
   lastName?: string;
-  emailAddresses: { emailAddress: string }[];
+  primaryEmailAddressId?: string;
+  emailAddresses: { id?: string; emailAddress: string; verification?: { status: string } }[];
 };
 
 let activeUser: FakeClerkUser;
@@ -63,6 +64,7 @@ vi.mock("@clerk/nextjs/server", () => ({
         deleteOrganizationMembership: () => Promise.resolve({}),
       },
       users: {
+        getUser: () => Promise.resolve(activeUser),
         getOrganizationMembershipList: () =>
           Promise.resolve({ data: fakeMembershipExists ? [{ organization: { id: workspaceIdForInvite } }] : [] }),
       },
@@ -104,7 +106,7 @@ const member: FakeClerkUser = {
 const invitee: FakeClerkUser = {
   id: inviteeId,
   username: "invitee",
-  emailAddresses: [{ emailAddress: `${inviteeId}@example.test` }],
+  emailAddresses: [{ emailAddress: `${inviteeId}@example.test`, verification: { status: "verified" } }],
 };
 
 const asOwner = () => {
@@ -155,6 +157,7 @@ afterAll(async () => {
   await db.delete(users).where(eq(users.id, ownerId));
   await db.delete(users).where(eq(users.id, memberId));
   await db.delete(users).where(eq(users.id, inviteeId));
+  await db.delete(users).where(like(users.id, `${run}-multi%`));
   await db.delete(users).where(eq(users.id, "someone-else"));
   await db.delete(users).where(eq(users.id, "expired-invitee"));
 });
@@ -318,7 +321,7 @@ describe("invitations, against a real database (Clerk's API mocked, never called
       expect(revoked.ok).toBe(true);
       expect(fakeInvitationRevoked).toBe(true);
 
-      activeUser = { id: "someone-else", username: "someone-else", emailAddresses: [{ emailAddress: "someone-else@example.test" }] };
+      activeUser = { id: "someone-else", username: "someone-else", emailAddresses: [{ emailAddress: "someone-else@example.test", verification: { status: "verified" } }] };
       const res = await acceptInvitation(second.data.invitationId);
       expect(res).toMatchObject({ ok: false, error: "revoked" });
     }
@@ -332,7 +335,7 @@ describe("invitations, against a real database (Clerk's API mocked, never called
       const { invitations } = await import("@/lib/db/schema");
       await db.update(invitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(invitations.id, third.data.invitationId));
 
-      activeUser = { id: "expired-invitee", username: "expired-invitee", emailAddresses: [{ emailAddress: "expired-invitee@example.test" }] };
+      activeUser = { id: "expired-invitee", username: "expired-invitee", emailAddresses: [{ emailAddress: "expired-invitee@example.test", verification: { status: "verified" } }] };
       fakeMembershipExists = true;
       const res = await acceptInvitation(third.data.invitationId);
       expect(res).toMatchObject({ ok: false, error: "expired" });
@@ -341,4 +344,70 @@ describe("invitations, against a real database (Clerk's API mocked, never called
       expect(row?.status).toBe("expired");
     }
   });
+});
+
+describe("which of someone's addresses an invitation accepts", () => {
+  const multi = `${run}-multi`;
+  const at = (name: string) => `${multi}.${name}@example.test`;
+  const verified = { status: "verified" };
+  /** Signs in someone whose Clerk list is: an old address, a new unverified one, their primary, and a second verified one. */
+  const signIn = (id: string) => {
+    activeUser = {
+      id: `${multi}-${id}`,
+      username: id,
+      primaryEmailAddressId: "p",
+      emailAddresses: [
+        { id: "o", emailAddress: at(`${id}.old`), verification: verified },
+        { id: "u", emailAddress: at(`${id}.unverified`), verification: { status: "unverified" } },
+        { id: "p", emailAddress: at(`${id}.primary`), verification: verified },
+        { id: "s", emailAddress: at(`${id}.second`), verification: verified },
+        { id: "n", emailAddress: at(`${id}.never`) },
+      ],
+    };
+    fakeMembershipExists = true;
+  };
+  const invite = async (email: string, over: { status?: "pending" | "accepted" | "revoked"; expiresAt?: Date; role?: "admin" | "member" } = {}) => {
+    const { invitations } = await import("@/lib/db/schema");
+    const [row] = await db
+      .insert(invitations)
+      .values({ workspaceId: workspaceIdForInvite, email, invitedBy: ownerId, role: "member", clerkInvitationId: `${multi}_${++fakeInvitationCounter}`, expiresAt: new Date(Date.now() + 60 * 60 * 1000), ...over })
+      .returning({ id: invitations.id });
+    return row.id;
+  };
+  const roleOf = async (id: string) =>
+    (await db.select().from(workspaceMembers).where(and(eq(workspaceMembers.workspaceId, workspaceIdForInvite), eq(workspaceMembers.userId, `${multi}-${id}`))))[0]?.role;
+
+  it("the primary, wherever it is in the list, and another verified one, in any letter case", async () => {
+    signIn("ann");
+    expect(await acceptInvitation(await invite(at("ann.primary")))).toMatchObject({ ok: true });
+    expect(await roleOf("ann")).toBe("member");
+    signIn("bea");
+    expect(await acceptInvitation(await invite(at("bea.second").toUpperCase(), { role: "admin" }))).toMatchObject({ ok: true });
+    expect(await roleOf("bea")).toBe("admin"); // the role that was offered
+  }, 60_000);
+
+  it("never an unverified one, or anyone else's", async () => {
+    signIn("cat");
+    for (const email of [at("cat.unverified"), at("cat.never"), at("ann.primary"), `x${at("cat.primary")}`]) {
+      expect(await acceptInvitation(await invite(email))).toEqual({ ok: false, error: "email_mismatch" });
+    }
+    expect(await roleOf("cat")).toBeUndefined();
+  }, 60_000);
+
+  it("a verified match doesn't get past expiry, revocation, use, or a missing Clerk membership", async () => {
+    signIn("dan");
+    const email = at("dan.second");
+    expect(await acceptInvitation(await invite(email, { expiresAt: new Date(Date.now() - 1000) }))).toEqual({ ok: false, error: "expired" });
+    expect(await acceptInvitation(await invite(email, { status: "revoked" }))).toEqual({ ok: false, error: "revoked" });
+    expect(await acceptInvitation(await invite(email, { status: "accepted" }))).toMatchObject({ ok: false, error: "already_accepted" });
+    const good = await invite(email);
+    fakeMembershipExists = false;
+    expect(await acceptInvitation(good)).toEqual({ ok: false, error: "not_found" });
+    expect(await roleOf("dan")).toBeUndefined();
+
+    fakeMembershipExists = true;
+    const results = await Promise.all([1, 2, 3].map(() => acceptInvitation(good)));
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(await roleOf("dan")).toBe("member");
+  }, 60_000);
 });

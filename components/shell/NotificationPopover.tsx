@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
   getUnreadNotificationCount,
@@ -10,6 +10,7 @@ import {
   markNotificationRead,
 } from "@/actions/notifications.actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePolling } from "@/hooks/usePolling";
 import { clock, dayWord, isSameDay } from "@/lib/format";
 import { notificationText, notificationUrl } from "@/lib/notification-text";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,33 @@ type Notification = {
   readAt: Date | null;
   createdAt: Date;
 };
+
+// The shell has two bells (sidebar and top bar, one shown at a time). They
+// share one count, fetched by useUnreadCount in AppShell.
+let unreadCount = 0;
+const bells = new Set<() => void>();
+function setUnread(n: number) {
+  unreadCount = n;
+  bells.forEach((f) => f());
+}
+const subscribe = (f: () => void) => {
+  bells.add(f);
+  return () => void bells.delete(f);
+};
+const fetchUnread = () => getUnreadNotificationCount().then(setUnread);
+
+/** Keeps the bells' count up to date. Mount once. */
+export function useUnreadCount() {
+  const refresh = usePolling(fetchUnread, 30_000, { onFocus: true });
+  useEffect(() => {
+    // Message alerts and chat reads elsewhere refresh the count immediately.
+    window.addEventListener("syntra-notifications", refresh);
+    return () => {
+      window.removeEventListener("syntra-notifications", refresh);
+      setUnread(0); // the next person to sign in here starts from none
+    };
+  }, [refresh]);
+}
 
 const q = (v: unknown, fallback: string) => (typeof v === "string" && v ? v : fallback);
 
@@ -110,21 +138,7 @@ export default function NotificationPopover({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<Notification[]>([]);
-  const [unread, setUnread] = useState(0);
-
-  useEffect(() => {
-    const poll = () => getUnreadNotificationCount().then(setUnread).catch(() => {});
-    poll();
-    const t = setInterval(poll, 30_000);
-    // Message alerts and chat reads elsewhere refresh the count immediately.
-    window.addEventListener("syntra-notifications", poll);
-    window.addEventListener("focus", poll);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener("syntra-notifications", poll);
-      window.removeEventListener("focus", poll);
-    };
-  }, []);
+  const unread = useSyncExternalStore(subscribe, () => unreadCount, () => 0);
 
   useEffect(() => onUnreadChange?.(unread), [unread, onUnreadChange]);
 
@@ -151,7 +165,7 @@ export default function NotificationPopover({
     if (!n.readAt) {
       markNotificationRead(n.id).catch(() => {});
       setItems((prev) => prev.map((i) => (i.id === n.id ? { ...i, readAt: new Date() } : i)));
-      setUnread((u) => Math.max(0, u - 1));
+      setUnread(Math.max(0, unreadCount - 1));
     }
     const url = urlFor(n);
     if (!url) return;

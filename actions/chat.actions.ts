@@ -50,7 +50,7 @@ async function canUseChat(meetingId: string, actor: { id: string | null; streamI
     if (ok) return true;
   }
   try {
-    const res = await streamClient().video.call("default", meetingId).get();
+    const res = await streamClient().video.call("default", meetingId).get({ members_limit: 100 });
     if (res.call.created_by?.id === actor.streamId) return true;
     const me = res.members.find((m) => m.user_id === actor.streamId);
     return !!me && me.role !== "pending";

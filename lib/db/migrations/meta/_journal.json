@@ -64,6 +64,13 @@
       "when": 1798401226810,
       "tag": "0008_billing_bachs_scheduled_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798574046870,
+      "tag": "0009_recording_takes_usage_seats",
+      "breakpoints": true
     }
   ]
 }
